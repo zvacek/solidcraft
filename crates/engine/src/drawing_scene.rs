@@ -1432,6 +1432,7 @@ impl Annotation {
 struct Lettering {
     units: String,
     length_format: solidcraft_doc::drawing::length_format::LengthFormat,
+    alternate_length: Option<solidcraft_doc::drawing::alternate_length::AlternateLength>,
     language: String,
     font: String,
     text_direction: crate::drawing_dimension_paper::TextDirection,
@@ -1442,6 +1443,7 @@ impl Lettering {
         Lettering {
             units: s.doc.drawing_units(d).to_string(),
             length_format: d.length_format,
+            alternate_length: d.alternate_length.clone(),
             language: d.language.clone(),
             font: d.font.clone(),
             text_direction: crate::drawing_dimension_paper::TextDirection::of(d),
@@ -2600,6 +2602,7 @@ pub(crate) fn label_box(s: &Session, sessions: &mut ViewSessions, d: &Drawing, i
     let lettering = Lettering {
         units: String::new(),
         length_format: d.length_format,
+        alternate_length: d.alternate_length.clone(),
         language: d.language.clone(),
         font: d.font.clone(),
         text_direction: crate::drawing_dimension_paper::TextDirection::of(d),

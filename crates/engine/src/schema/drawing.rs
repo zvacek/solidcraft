@@ -121,6 +121,19 @@ pub struct DrawingSetParams {
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     #[schemars(with = "u8")]
     pub fraction_denominator: Option<u8>,
+    /// A second length unit every length reads again in, in brackets (dual dimensions), such as
+    /// "mm"; "" for none.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "String")]
+    pub alternate_unit: Option<String>,
+    /// Decimal places of the second unit's values, 0 to 6 (else each dimension's own).
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "u8")]
+    pub alternate_decimals: Option<u8>,
+    /// Whether a second value names its unit, `[865.000 mm]` (true, the default), or is bare, `[865.000]`.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "bool")]
+    pub alternate_unit_shown: Option<bool>,
 }
 
 /// `units` as given: `follow_model`, or a length unit the drawing's rules check.

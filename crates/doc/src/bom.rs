@@ -263,6 +263,14 @@ pub struct Row {
     pub children: Vec<Row>,
 }
 
+impl Row {
+    /// The placements it counts, by occurrence path from the assembly listed, in path order: empty
+    /// unless the list was made with them ([`list_with`]).
+    pub fn placements(&self) -> &[Vec<u64>] {
+        &self.members
+    }
+}
+
 /// The assembly as a whole.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Total {

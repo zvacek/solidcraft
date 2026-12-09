@@ -30,6 +30,10 @@ use crate::{DocError, Result, ids};
 pub const MAX_TABLES: usize = 1_000;
 /// The most decimals a mass may show.
 const MAX_MASS_DECIMALS: u8 = 6;
+/// A parts list's column of the colours a part is drawn in ([`PartsList::rows_with`]).
+pub const COLOUR: &str = "colour";
+/// A parts list's column of the hex codes of those colours (`#c0392b`).
+pub const COLOUR_HEX: &str = "colour_hex";
 
 /// A table on a sheet.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -172,6 +176,14 @@ impl PartsList {
             // finish; without one the free property of that name (already in `fields`) shows, as it always did.
             if !row.finish.is_empty() {
                 fields.insert("finish".to_string(), row.finish.clone());
+            }
+            // Columns named `colour` and `colour_hex` (none in a new list: a colour key is a list
+            // with them) show the colours the part is drawn in: each look's name, a picked colour
+            // by its hex code, and the codes themselves. A part with no colour has neither.
+            if !row.colours.is_empty() {
+                let named = row.colours.iter().map(|look| if look.name == crate::appearance::CUSTOM { look.hex() } else { look.name.clone() });
+                fields.insert(COLOUR.to_string(), named.collect::<Vec<_>>().join("; "));
+                fields.insert(COLOUR_HEX.to_string(), row.colours.iter().map(crate::appearance::Look::hex).collect::<Vec<_>>().join("; "));
             }
             // In one of the row it is listed under, as a list reads; `count` has them all.
             let quantity = match row.quantity {

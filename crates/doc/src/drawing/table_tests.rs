@@ -63,6 +63,7 @@ fn bom_row(id: u64, item: u32, count: u64) -> bom::Row {
         description: String::new(),
         revision: String::new(),
         finish: String::new(),
+        colours: Vec::new(),
         properties: Default::default(),
         materials: Vec::new(),
         statics: Vec::new(),
@@ -363,4 +364,23 @@ fn the_tables_cap_holds() {
     d.validate().unwrap();
     d.tables.reverse();
     assert!(d.validate().unwrap_err().to_string().contains("by id"));
+}
+
+/// A colour key is a parts list with a `colour` column: each part's colours by name, a picked
+/// colour by its hex code, and the codes in `colour_hex`. A part with none has neither, so its cell
+/// shows the missing mark; a free property can't stand in for either.
+#[test]
+fn a_colour_key_reads_each_parts_colours() {
+    use crate::appearance::Look;
+    let mut row = bom_row(7, 1, 4);
+    row.colours = vec![Look { name: "Safety red".into(), color: [0xC0, 0x39, 0x2B], opacity: 1.0, pbr: None }, Look::custom([0x1F, 0x4E, 0x99], 1.0)];
+    row.properties.insert(COLOUR.into(), "typed".into());
+    let mut plain = bom_row(8, 2, 1);
+    plain.properties.insert(COLOUR_HEX.into(), "typed".into());
+    let rows = parts_list(MassFormat::default()).rows(&bom_of(vec![row, plain]), "mm");
+    let read = |at: usize, key: &str| rows[at].fields.get(key).map(String::as_str);
+    assert_eq!(read(0, COLOUR), Some("Safety red; #1f4e99"));
+    assert_eq!(read(0, COLOUR_HEX), Some("#c0392b; #1f4e99"));
+    assert_eq!(read(0, "quantity"), Some("4"));
+    assert_eq!((read(1, COLOUR), read(1, COLOUR_HEX)), (None, Some("typed")), "no colour: a free property of that name shows, as any does");
 }

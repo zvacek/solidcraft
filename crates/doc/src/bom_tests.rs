@@ -1174,8 +1174,8 @@ fn a_rows_finish_and_a_single_part_designs_own_material_and_finish() {
     );
 }
 
-/// A row's colours are the looks its part's own bodies are shown in: a body's own look, else its
-/// component's, each once in body order. A part with no look has none.
+/// A row's colours are the looks its part's own bodies are given: a body's own look, else its
+/// component's, each once in body order. A part with none given, or only a material's, has none.
 #[test]
 fn a_rows_colours_are_its_bodies_looks() {
     use crate::appearance::Look;
@@ -1190,7 +1190,11 @@ fn a_rows_colours_are_its_bodies_looks() {
     let mut rows: Vec<(String, Vec<Look>)> =
         evaluated(&doc, view(View::PartsOnly)).rows.iter().map(|r| (r.names.join("; "), r.colours.clone())).collect();
     rows.sort_by(|a, b| a.0.cmp(&b.0));
-    assert_eq!(rows, [("Plain".to_string(), Vec::new()), ("Red".to_string(), vec![look])], "two red bodies: one colour");
+    assert_eq!(rows, [("Plain".to_string(), Vec::new()), ("Red".to_string(), vec![look.clone()])], "two red bodies: one colour");
+    // A material's look is the body's, not a colour given to the part.
+    set(&mut doc, plain, "material", "Steel");
+    let plain_row = evaluated(&doc, view(View::PartsOnly)).rows.into_iter().find(|r| r.names == ["Plain"]).unwrap();
+    assert_eq!(plain_row.colours, Vec::<Look>::new());
 }
 
 /// What an assembly is made of leaves out a part switched off inside it: its static material names

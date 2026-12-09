@@ -231,8 +231,9 @@ pub struct Row {
     /// Its finish: the first of its definitions' finish properties, else the first free property
     /// named `finish` (what a part had before it was a property of its own).
     pub finish: String,
-    /// The colours its definitions' own bodies are shown in (each body's look, else its
-    /// component's, else its material's), each once, in body order: what a colour key lists.
+    /// The colours its definitions' own bodies are given in this design (each body's own look, else
+    /// its component's), each once, in body order: what a colour key lists. A material's or an
+    /// imported file's look is the body's, not a colour given to the part, so it adds none.
     pub colours: Vec<crate::appearance::Look>,
     /// The definitions' free properties; where several give one name, the first's.
     pub properties: BTreeMap<String, String>,
@@ -779,13 +780,13 @@ impl<'a> Tree<'a> {
         Some(row)
     }
 
-    /// The looks the own bodies of `components` are shown in, each once, in body order
-    /// ([`Row::colours`]). A body with no look of any kind adds none.
+    /// The looks the own bodies of `components` are given, each once, in body order
+    /// ([`Row::colours`]). A body with no look given adds none.
     fn colours_of(&self, components: &[u64]) -> Vec<crate::appearance::Look> {
         let mut looks: Vec<crate::appearance::Look> = Vec::new();
         for &c in components {
             for body in self.own_bodies(c) {
-                if let Some(look) = self.doc.model_body_look(body)
+                if let Some(look) = self.doc.model_body_assigned_look(body)
                     && !looks.contains(&look)
                 {
                     looks.push(look);

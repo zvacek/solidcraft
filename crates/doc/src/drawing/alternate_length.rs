@@ -74,6 +74,16 @@ impl AlternateLength {
     }
 }
 
+/// Four bytes that are the same for the same setting and differ between settings that write
+/// differently, `[u8::MAX; 4]` for none: what a cache of drawn dimensions keys on, small enough to
+/// add no size to what carries it.
+pub fn key(alternate: Option<&AlternateLength>) -> [u8; 4] {
+    let Some(a) = alternate else { return [u8::MAX; 4] };
+    let canonical = expr::canonical_unit(a.unit.trim());
+    let unit = expr::UNITS.iter().position(|(name, ..)| *name == canonical).and_then(|i| u8::try_from(i).ok()).unwrap_or(u8::MAX - 1);
+    [unit, a.decimals.unwrap_or(u8::MAX), u8::from(a.show_unit), 0]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,6 +128,24 @@ mod tests {
             assert_eq!(mm(None).bracketed(v, 2), "");
         }
         assert!(mm(None).bracketed(1e300, 6).len() > 3);
+    }
+
+    #[test]
+    fn its_key_tells_settings_apart() {
+        let inches = AlternateLength { unit: "in".into(), decimals: Some(3), show_unit: true };
+        let keys = [
+            key(None),
+            key(Some(&mm(None))),
+            key(Some(&mm(Some(3)))),
+            key(Some(&AlternateLength { show_unit: false, ..mm(Some(3)) })),
+            key(Some(&inches)),
+        ];
+        for (i, a) in keys.iter().enumerate() {
+            for b in keys.iter().skip(i + 1) {
+                assert_ne!(a, b);
+            }
+        }
+        assert_eq!(key(Some(&mm(Some(3)))), key(Some(&mm(Some(3)))));
     }
 
     #[test]

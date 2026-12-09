@@ -1443,7 +1443,8 @@ struct Lettering {
     units: String,
     length_format: solidcraft_doc::drawing::length_format::LengthFormat,
     number: solidcraft_doc::display_units::NumberFormat,
-    alternate_length: Option<solidcraft_doc::drawing::alternate_length::AlternateLength>,
+    /// Boxed: it is rarely set, and the jobs that carry a lettering stay small.
+    alternate_length: Option<Box<solidcraft_doc::drawing::alternate_length::AlternateLength>>,
     language: String,
     font: String,
     text_direction: crate::drawing_dimension_paper::TextDirection,
@@ -1458,7 +1459,7 @@ impl Lettering {
             units: units.to_string(),
             length_format: d.length_format,
             number: d.dimension_number_format(units),
-            alternate_length: d.alternate_length.clone(),
+            alternate_length: d.alternate_length.clone().map(Box::new),
             language: d.language.clone(),
             font: d.font.clone(),
             text_direction: crate::drawing_dimension_paper::TextDirection::of(d),

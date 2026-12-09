@@ -61,6 +61,7 @@ pub(crate) mod drawing_export;
 pub mod drawing_file;
 mod drawing_fill;
 pub(crate) mod drawing_gdt;
+mod drawing_hardware;
 mod drawing_hardware_callout;
 mod drawing_image;
 mod drawing_model_dimensions;
@@ -972,6 +973,7 @@ fn gather_command_specs() -> Vec<&'static CommandSpec> {
     v.extend(drawing_gdt::COMMANDS.iter());
     v.extend(drawing_image::COMMANDS.iter());
     v.extend(drawing_hardware_callout::COMMANDS.iter());
+    v.extend(drawing_hardware::COMMANDS.iter());
     v.extend(drawing_note::COMMANDS.iter());
     v.extend(drawing_object::COMMANDS.iter());
     v.extend(drawing_symbol::COMMANDS.iter());

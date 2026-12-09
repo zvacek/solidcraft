@@ -5297,7 +5297,8 @@ fn a_second_length_unit_reads_in_brackets_after_each_length() {
     let e = s.execute("drawing.set", &json!({"alternate_unit": "deg"})).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(e.contains("not a length unit"), "{e}");
     let saved = s.drawing("test").unwrap().to_json().unwrap();
-    assert!(saved.contains(r#""alternate_length":{"unit":"in","decimals":3,"show_unit":false}"#), "{saved}");
+    let saved: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(saved["alternate_length"], json!({"unit": "in", "decimals": 3, "show_unit": false}));
     run(&mut s, "drawing.set", json!({"alternate_unit": ""}));
     reads(&read(&mut s, &length), 80.0, "80.00");
     assert_eq!(run(&mut s, "drawing.inspect", json!({}))["alternate_length"], Value::Null);

@@ -231,6 +231,10 @@ pub struct Row {
     /// Its finish: the first of its definitions' finish properties, else the first free property
     /// named `finish` (what a part had before it was a property of its own).
     pub finish: String,
+    /// The colour its parts are given (a colour key lists it): the first of its definitions'
+    /// component appearances, as the Appearance panel assigns it. None when none has one: a body's
+    /// or a material's look belongs to that body, not to the row.
+    pub colour: Option<crate::appearance::Look>,
     /// The definitions' free properties; where several give one name, the first's.
     pub properties: BTreeMap<String, String>,
     /// The physical materials of what one of its parts stands for, each once, in body order: a
@@ -524,6 +528,8 @@ impl<'a> Tree<'a> {
             description: metadata.description().unwrap_or_default().to_string(),
             revision: metadata.revision().unwrap_or_default().to_string(),
             finish: metadata.finish().unwrap_or_default().to_string(),
+            // The design's own look is the whole design's, not a part colour a key would list.
+            colour: None,
             properties: BTreeMap::new(),
             // Filled in by `name_materials`.
             materials: Vec::new(),
@@ -715,6 +721,7 @@ impl<'a> Tree<'a> {
         let inside: Vec<usize> = members.iter().flat_map(|&i| listing.kids.get(i).into_iter().flatten().copied()).collect();
         let mut chain = parents.to_vec();
         chain.push(member);
+        let colour = row_colour(self.doc, &components);
         let mut row = Row {
             key: RowKey { parents: parents.to_vec(), member },
             item: 0,
@@ -733,6 +740,7 @@ impl<'a> Tree<'a> {
             description: String::new(),
             revision: String::new(),
             finish: String::new(),
+            colour,
             properties: BTreeMap::new(),
             count,
             // Rows with different kits are different rows, to any depth, so every part of the parent
@@ -1213,6 +1221,11 @@ fn add(total: &mut Weighed, more: Weighed) {
 }
 
 /// `name` added to `names` unless it is there already, so each is listed once, in first order.
+/// The first of `components`' own appearances (they are in id order, as a row lists them).
+fn row_colour(doc: &Document, components: &[u64]) -> Option<crate::appearance::Look> {
+    components.iter().find_map(|id| doc.appearances.components.get(id)).cloned()
+}
+
 fn push_once(names: &mut Vec<String>, name: String) {
     if !names.contains(&name) {
         names.push(name);

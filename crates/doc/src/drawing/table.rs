@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use solidcraft_geom::cell::{Content, Format, HAlign, Part, Source};
 use solidcraft_geom::drawing_view::is_paper_coordinate;
 use solidcraft_geom::paper::MAX_SIDE_MM;
-use solidcraft_geom::table::{self, BALLOONED, Column, Filter, Heading, Table};
+use solidcraft_geom::table::{self, BALLOONED, Column, Filter, Heading, Table, TextFilter};
 
 use super::by_id::Record;
 use super::{Drawing, SheetComponent, require};
@@ -30,6 +30,10 @@ use crate::{DocError, Result, ids};
 pub const MAX_TABLES: usize = 1_000;
 /// The most decimals a mass may show.
 const MAX_MASS_DECIMALS: u8 = 6;
+/// A parts list row's field: the name of the colour its parts are given.
+pub const COLOUR: &str = "colour";
+/// A parts list row's field: that colour as `#rrggbb`.
+pub const COLOUR_HEX: &str = "colour_hex";
 
 /// A table on a sheet.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -173,6 +177,14 @@ impl PartsList {
             if !row.finish.is_empty() {
                 fields.insert("finish".to_string(), row.finish.clone());
             }
+            // The colour its parts are given: its name, and `#rrggbb`, which a colour key's hidden
+            // column filters on. As with the finish, a free property of that name shows where the
+            // row has no colour, as it always did.
+            if let Some(look) = &row.colour {
+                let [r, g, b] = look.color;
+                fields.insert(COLOUR.to_string(), look.name.clone());
+                fields.insert(COLOUR_HEX.to_string(), format!("#{r:02x}{g:02x}{b:02x}"));
+            }
             // In one of the row it is listed under, as a list reads; `count` has them all.
             let quantity = match row.quantity {
                 Quantity::Count => Some(row.each.to_string()),
@@ -262,16 +274,25 @@ impl Kind {
                 column("date", "DATE", HAlign::Left),
             ],
         };
-        Table {
-            columns,
-            heading: Heading::Top,
-            row_height_mm: 7.0,
-            cap_mm: 3.5,
-            outline_line_mm: 0.7,
-            cell_line_mm: 0.35,
-            filter: Filter::default(),
-            overrides: Vec::new(),
-        }
+        table_of(columns)
+    }
+
+    /// A colour key, as an assembly drawing's hardware sheet has beside views coloured part by
+    /// part: a parts list whose rows are the parts given a colour of their own, each with its colour, part number,
+    /// description and how many the list counts. It is an ordinary parts list's definition, so it
+    /// saves as one and its editor changes it like one: a hidden `colour_hex` column, which every
+    /// coloured row fills, keeps only those rows.
+    pub fn colour_key_table() -> Table {
+        let mut table = table_of(vec![
+            column(COLOUR, "COLOUR", HAlign::Left),
+            column("part_number", "PART NUMBER", HAlign::Left),
+            column("description", "DESCRIPTION", HAlign::Left),
+            column("quantity", "QTY", HAlign::Centre),
+            Column { printed: false, ..column(COLOUR_HEX, "HEX", HAlign::Left) },
+            Column { printed: false, ..column(BALLOONED, "BALLOONED", HAlign::Centre) },
+        ]);
+        table.filter = Filter { text: vec![TextFilter { column: COLOUR_HEX.into(), contains: "#".into() }], ..Filter::default() };
+        table
     }
 
     /// Where a new table of this kind goes: a parts list at the top right, a revision table at the
@@ -282,6 +303,20 @@ impl Kind {
             Kind::Revision => Corner::BottomLeft,
         };
         Place::Anchor { corner, offset_mm: [0.0, 0.0] }
+    }
+}
+
+/// A table of `columns`: headings on top, rows of 7 mm, each column as wide as its text.
+fn table_of(columns: Vec<Column>) -> Table {
+    Table {
+        columns,
+        heading: Heading::Top,
+        row_height_mm: 7.0,
+        cap_mm: 3.5,
+        outline_line_mm: 0.7,
+        cell_line_mm: 0.35,
+        filter: Filter::default(),
+        overrides: Vec::new(),
     }
 }
 

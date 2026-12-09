@@ -212,6 +212,32 @@ fn a_parts_list_starts_without_a_finish_column_and_prints_the_finish_once_added(
     }
 }
 
+/// A colour key lists the parts given a colour of their own, each with its colour, part number and
+/// how many the design places, and is saved as a parts list.
+#[test]
+fn a_colour_key_lists_each_coloured_part_with_its_quantity() {
+    let mut s = assembly();
+    let drawing = ids::encode(s.open_drawing.unwrap());
+    s.execute("drawing.close", &json!({})).unwrap();
+    s.execute("appearance.assign", &json!({"components": ["Bolt"], "color": "#ff0000"})).unwrap();
+    s.execute("drawing.open", &json!({"drawing": drawing})).unwrap();
+    let sheet = sheet_of(&s);
+    let key = id_of(&run(&mut s, ADD, json!({"sheet": sheet, "kind": "colour_key"})));
+    let d = s.drawing("test").unwrap().clone();
+    let table = d.tables.by_id(key).unwrap();
+    assert!(matches!(table.kind, Kind::PartsList(_)), "saved as a parts list");
+    let lettering = PaperFonts::new(&d.font, &d.language, true);
+    let placed = place(&s, &d, table, drawing_space(&d.sheets[0]), &lettering).ok().unwrap();
+    let words = |row: &solidcraft_geom::table::RowLayout| {
+        row.cells.iter().map(|c| c.lines.first().map_or(String::new(), |l| l.text.clone())).collect::<Vec<_>>()
+    };
+    assert_eq!(words(&placed.layout.heading), ["COLOUR", "PART NUMBER", "DESCRIPTION", "QTY"]);
+    let rows: Vec<_> = placed.layout.rows.iter().map(words).collect();
+    assert_eq!(rows.len(), 1, "the plate has no colour of its own: {rows:?}");
+    assert_eq!((rows[0][1].as_str(), rows[0][3].as_str()), ("B-200", "2"), "{rows:?}");
+    assert!(!rows[0][0].is_empty(), "{rows:?}");
+}
+
 /// An offset moves an anchored table; a heading at the bottom keeps the same corner of the outline;
 /// a free place names the outline's top left. A change of paper takes an anchored table along and
 /// leaves a free one where it was.

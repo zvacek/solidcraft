@@ -31,12 +31,14 @@ impl JsonSchema for TableIdParam {
     }
 }
 
-/// What a table lists: `revision`, or `parts_list`.
+/// What a table lists: `revision`, `parts_list`, or `colour_key` (a parts list of the parts given
+/// a colour of their own, with their colour, part number, description and quantity).
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum KindParam {
     Revision,
     PartsList,
+    ColourKey,
 }
 
 /// The view a parts list lists, as `assembly.bom` takes it: each left out stays as it is, or is the

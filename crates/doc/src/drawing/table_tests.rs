@@ -63,6 +63,7 @@ fn bom_row(id: u64, item: u32, count: u64) -> bom::Row {
         description: String::new(),
         revision: String::new(),
         finish: String::new(),
+        colour: None,
         properties: Default::default(),
         materials: Vec::new(),
         statics: Vec::new(),
@@ -184,6 +185,59 @@ fn a_lists_rows_lay_out_in_a_table() {
     assert_eq!(row.cells[0].lines[0].text, "2.1");
     // Not weighed: its cell shows the missing value (`cell::MISSING`, nothing), so it has no line.
     assert!(row.cells[5].lines.is_empty(), "not weighed (the mass is the sixth column)");
+}
+
+fn look(name: &str, color: [u8; 3]) -> crate::appearance::Look {
+    crate::appearance::Look { name: name.into(), color, opacity: 1.0, pbr: None }
+}
+
+/// A row's colour reads as its name and `#rrggbb`; a row with none keeps a free property of that
+/// name, as before.
+#[test]
+fn a_rows_colour_reads_by_name_and_value() {
+    let mut red = bom_row(7, 1, 4);
+    red.colour = Some(look("Signal red", [204, 6, 5]));
+    red.properties.insert("colour".into(), "not this".into());
+    let mut free = bom_row(8, 2, 1);
+    free.properties.insert("colour".into(), "Grey".into());
+    let rows = parts_list(MassFormat::default()).rows(&bom_of(vec![red, free, bom_row(9, 3, 1)]), "mm");
+    let read = |row: usize, key: &str| rows[row].fields.get(key).map(String::as_str);
+    assert_eq!((read(0, COLOUR), read(0, COLOUR_HEX)), (Some("Signal red"), Some("#cc0605")), "the appearance wins over a free property");
+    assert_eq!((read(1, COLOUR), read(1, COLOUR_HEX)), (Some("Grey"), None));
+    assert_eq!((read(2, COLOUR), read(2, COLOUR_HEX)), (None, None));
+}
+
+/// A colour key lists only the parts given a colour, each with its colour, part number,
+/// description and quantity; it is a valid parts list definition that saves and reads back.
+#[test]
+fn a_colour_key_lists_the_coloured_parts_with_their_quantities() {
+    let mut nut = bom_row(7, 1, 12);
+    nut.colour = Some(look("Custom(255,0,0)", [255, 0, 0]));
+    nut.part_number = "CLS-832-1".into();
+    nut.description = "Self-clinching nut".into();
+    let mut stud = bom_row(8, 2, 6);
+    stud.colour = Some(look("Blue", [0, 0, 255]));
+    stud.part_number = "FH-832-8".into();
+    let mut panel = bom_row(9, 3, 1);
+    panel.part_number = "W1017-2".into();
+    let rows = parts_list(MassFormat::default()).rows(&bom_of(vec![nut, panel, stud]), "mm");
+    let key = Kind::colour_key_table();
+    key.validate().unwrap();
+    let laid = key.layout(&rows, cad_values::Vec2::new(400.0, 280.0), &|t, cap| t.chars().count() as f64 * cap / 2.0).unwrap();
+    fn text(r: &table::RowLayout) -> Vec<&str> {
+        r.cells.iter().map(|c| c.lines.first().map_or("", |l| l.text.as_str())).collect()
+    }
+    assert_eq!(text(&laid.heading), ["COLOUR", "PART NUMBER", "DESCRIPTION", "QTY"], "the hidden columns aren't printed");
+    assert_eq!(
+        laid.rows.iter().map(text).collect::<Vec<_>>(),
+        [vec!["Custom(255,0,0)", "CLS-832-1", "Self-clinching nut", "12"], vec!["Blue", "FH-832-8", "", "6"],]
+    );
+
+    let (mut d, first) = tabled();
+    let at = d.tables.index_of(first).unwrap();
+    Arc::make_mut(&mut d.tables[at]).table = Kind::colour_key_table();
+    d.validate().unwrap();
+    assert_eq!(Drawing::from_json(&d.to_json().unwrap()).unwrap(), d, "it saves as a parts list does");
 }
 
 /// A row's key fits at the deepest a list goes: 64 levels under the top, every member its longest,

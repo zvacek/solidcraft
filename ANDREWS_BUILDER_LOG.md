@@ -8,9 +8,15 @@ One entry per overnight run. Items (in order) are in the scheduled task's prompt
 |---|---|---|
 | 1 | Bend notes on the drawing flat pattern | **Skipped**: shipped upstream on main, [#28296](https://github.com/tangency-labs/solidcraft/pull/28296) merged 8 Dec 21:30 UTC (also claimed by draft [#26538](https://github.com/tangency-labs/solidcraft/pull/26538)). |
 | 2 | Bend direction colours + bend line legend | **Deferred**: open [#18991](https://github.com/tangency-labs/solidcraft/pull/18991) (CamWight, updated 8 Dec) recolours the same bend lines (one colour for all bends, per-kind colour preferences). An up/down split + legend should build on it after it merges; tracked in [#25624](https://github.com/tangency-labs/solidcraft/issues/25624) ("a style per bend kind"). Re-check each run. |
-| 3 | Dual dimensions, mm in brackets | **Done (command level)**: branch `andrews/dual-dimensions`. Panel UI is a follow-up. |
-| 4 | Per-part colours + COLOR KEY table | **Two overlapping branches, merge next**: `andrews/colour-key` (session …saDV3) and `andrews/color-key` (run 2). See run 2. |
-| 5–11 | | Not started |
+| 3 | Dual dimensions, mm in brackets | **Done, tested** (run 3): `andrews/dual-dimensions`. Engine test now run and passing; clippy clean. Panel UI and tolerances in the second unit are follow-ups. |
+| 4 | Per-part colours + COLOR KEY table | **Done, tested** (run 3): `andrews/colour-key`, now holding both overlapping branches (run 2's `andrews/color-key` merged in; that branch can be deleted). `drawing.table.add kind: colour_key`. Per-part colours in views were already upstream (#27971). |
+| 5 | Auto-balloon an exploded view | **Skipped**: draft [#13068](https://github.com/tangency-labs/solidcraft/pull/13068) by CamWight, who is assigned [#13067](https://github.com/tangency-labs/solidcraft/issues/13067). |
+| 6 | Hardware sheet | **Done, tested** (run 3): `andrews/hardware-sheet`, new command `drawing.hardware_sheet`. |
+| 7 | Transparent / see-through shaded views | **Not started**: analysed; see run 3 notes for the plan. Needs a maintainer talk first (changes what existing views draw unless opt-in). |
+| 8 | Weld symbols on the drawing sheet | **Skipped**: shipped upstream, [#21761](https://github.com/tangency-labs/solidcraft/pull/21761) merged 26 Nov (#7259 closed); the checklist's "planned" is the toolbar button. |
+| 9 | Half and aligned section views | **Skipped**: open [#19405](https://github.com/tangency-labs/solidcraft/pull/19405) by CamWight covers full, half, offset and aligned. |
+| 10 | Bend allowance / K-factor | **Skipped**: shipped, [#19702](https://github.com/tangency-labs/solidcraft/pull/19702) merged 27 Nov (#6794 closed), rule packs keep it on export ([#25855](https://github.com/tangency-labs/solidcraft/pull/25855)). |
+| 11 | Corner reliefs and partial flanges | **Mostly shipped**: partial flanges [#23558](https://github.com/tangency-labs/solidcraft/pull/23558) (#5943 closed); bend reliefs rectangular/obround/tear and corner reliefs notch/round/rectangular/tear exist. Open and unassigned: [#5942](https://github.com/tangency-labs/solidcraft/issues/5942) (round-hole and straight bend relief) and [#5945](https://github.com/tangency-labs/solidcraft/issues/5945) (corner relief scope). Kernel geometry work in `solidcore/`; not started. |
 
 ## 2026-12-08 (run 1, by hand, 22:41 UTC)
 
@@ -129,3 +135,98 @@ Changes a default: no
 ## Screenshots
 <sheet with an Unlit view of an enclosure with red nuts and blue studs, and its colour key>
 ```
+
+## 2026-12-09 (run 3, by hand, 04:43 to ~09:40 UTC; overlapped run 2)
+
+The owner asked for as many items as possible, finishing before 6:30am; read as 6:30am US Eastern (11:30 UTC), the earliest US 6:30. The cloud box was new: a 16 GB swap file made the engine's tests buildable (they ran out of memory in run 1). Builds use stable 1.97 (the pinned 1.99.1 can't be downloaded here), `-j2`, opt-level 0. Each branch was rebased onto upstream main `9d9bd859f1` (9 Dec). Clippy (`-D warnings`, doc + engine, libs and tests) ran on all three branches merged together (a scratch worktree, not pushed): clean.
+
+This run overlapped run 2 (a scheduled firing) and found its entry when pushing this log.
+
+**Final check, all three merged** (scratch worktree, not pushed): `cargo test -p solidcraft-doc -p solidcraft-engine --lib -- alternate_length a_second_length_unit drawing_scene drawing_hardware a_colour_key a_rows_colours schema::drawing cmd::drawing::tests`: doc 10 passed, engine 509 passed (1 ignored), 0 failed.
+
+Item 2: #18991 is still open (last updated 8 Dec), so still deferred.
+
+### Item 3 follow-up: dual dimensions, verified
+
+- The engine test failed once, only on how the saved record was read (the file is pretty-printed); now it compares the parsed JSON. `schema::drawing::tests::schemas_and_the_key_check_agree` needed the three new `drawing.set` keys.
+- Clippy: adding the setting to the sheet scene's `Lettering` grew `drawing_scene::Work`'s largest variant past the 200-byte `large_enum_variant` limit (upstream sits exactly at 200). Now `Lettering` keeps a 4-byte key (`alternate_length::key`), which fits existing padding.
+- Tests: `cargo test -p solidcraft-doc -p solidcraft-engine --lib` with filters for the new tests, the doc drawing tests, the drawing command tests and the drawing schema tests: doc 122 passed, engine 150 passed, before the key change; the key change is re-tested in the merged run below.
+- Compare: https://github.com/tangency-labs/solidcraft/compare/main...zvacek:solidcraft:andrews/dual-dimensions
+- **Ready to send upstream**, once the owner has run `cargo xtask ci` on the pinned toolchain and taken a screenshot of a sheet (the contributing skill wants one).
+
+### Item 4: COLOR KEY, both branches merged (`andrews/colour-key`)
+
+This run and run 2 built item 4 at the same time (see run 2). They are now merged on `andrews/colour-key` (98b871e), following run 2's plan:
+- Row colours: this run's `bom::Row.colours` (every own body's look, each once), now **assigned looks only**: the body's own, else its component's, never a material's (`Document::model_body_assigned_look`, new, pub(crate)). So a plain steel part stays out of the key, the issue run 2 raised.
+- Fields: `colour` (look names, a picked colour by hex) and `colour_hex` (`#rrggbb`, lowercase as `Look::hex` writes it); a free property of that name shows when a part has none, as with `finish`.
+- From run 2: `Kind::colour_key_table()` (COLOUR, PART NUMBER, DESCRIPTION, QTY; hidden `colour_hex` with a `#` filter; hidden BALLOONED), `table_of`, `drawing.table.add kind: colour_key`, and its engine test. No design-format change: it saves as an ordinary parts list.
+- Tests: `cargo test -p solidcraft-doc -p solidcraft-engine --lib -- bom drawing::table cmd::drawing_table schema::`: doc 57 passed, engine 439 passed, 0 failed. That includes run 2's engine test `a_colour_key_lists_each_coloured_part_with_its_quantity`, which had never run before, `a_colour_key_lists_the_coloured_parts_with_their_quantities` (adapted), `a_colour_key_reads_each_parts_colours` and `a_rows_colours_are_its_bodies_looks` (now also: a material's look adds none).
+- `andrews/color-key` is fully contained and can be deleted (left in place: deleting is the owner's call).
+- Compare: https://github.com/tangency-labs/solidcraft/compare/main...zvacek:solidcraft:andrews/colour-key
+- **Ready to send upstream** after `cargo xtask ci` on the pinned toolchain and a screenshot. Heading says COLOUR (UK English rule); Andrews can retitle it COLOR in the table editor.
+
+PR title: `Drawings: a colour key table lists the parts given a colour, with part number and quantity`
+
+PR body:
+```
+An assembly drawing whose views show parts in their assigned colours (Unlit with visible edges, #27971) needs a key beside them saying which colour is which part and how many there are. A parts list can now show each part's colour, and `drawing.table.add` makes a colour key in one step.
+
+Changes a default: no
+
+## Change
+- Parts list rows read `colour` (the names of the colours a part is given, a picked colour by its hex code) and `colour_hex` (`#rrggbb`). A colour is given when a part's body or its component has an appearance; a material's look is not one. A new parts list has neither column, so existing lists are unchanged; a free property of that name still shows where a part has no colour.
+- `drawing.table.add` takes `kind: colour_key`: a parts list with COLOUR, PART NUMBER, DESCRIPTION and QTY, and a hidden `colour_hex` column whose filter keeps only parts given a colour. It saves as an ordinary parts list (no format change), so its editor changes it like any other.
+
+## Validation
+- `cargo test -p solidcraft-doc -p solidcraft-engine --lib -- bom drawing::table cmd::drawing_table schema::`: doc 57, engine 439 passed.
+- `cargo clippy -p solidcraft-doc -p solidcraft-engine --lib --tests -- -D warnings`: clean.
+- `cargo xtask ci`: <run before filing>
+
+## Screenshots
+<sheet with an Unlit view of an enclosure with red nuts and blue studs, and its colour key>
+```
+
+### Item 6: hardware sheet (`andrews/hardware-sheet`)
+
+What: new command `drawing.hardware_sheet {sheet, columns?}`. For each purchased part in the design's parts-only list it adds a shaded isometric base view of the part's first placement (`occurrences` set to that path), fitted to its cell of a grid over the drawing space above the title block, at the largest preset scale that fits. Under it goes a centred note on the view: part number (else name), description, `QTY n`. One undo step. It refuses when the drawing draws another design, when there are no purchased parts or more than 64, when columns isn't 1–8, or when a picture fits at no preset scale.
+- Files: `crates/engine/src/cmd/drawing_hardware.rs` (new, with tests), `schema/drawing_view.rs` (params/result), `cmd/mod.rs`, `doc/src/bom.rs` (`Row::placements()`).
+- Tests: `cmd::drawing_hardware::tests::*` (3), plus `tests::hostile_params_never_panic`, every `schema::` test (incl. the length-field list), `cmd::drawing::tests`, `cmd::drawing_table`, bom tests: engine 166 + 506 passed, doc 52 passed.
+- Limits, worth saying in the PR: labels are written once (plain notes), so a changed part number needs the command run again on a fresh sheet. A version that keeps them live would need a note field that reads a given component's properties. No toolbar button.
+- Compare: https://github.com/tangency-labs/solidcraft/compare/main...zvacek:solidcraft:andrews/hardware-sheet
+- Ready to send upstream: **after a maintainer check**. It's a new command and a new idea on the Drawings milestone, so per the contributing skill, comment on #860 or open an issue first. Then `cargo xtask ci` and a screenshot.
+
+PR title: `Drawings: a hardware sheet pictures and labels each purchased part`
+
+PR body:
+```
+A fabrication package often ends with a hardware sheet: a picture of each part bought in (nuts, handles, latches), with its part number, description and quantity, so the shop can pick and check them. Making one by hand means a view, a scale and a note per part. `drawing.hardware_sheet` makes it in one step.
+
+Changes a default: no
+
+## Change
+- `drawing.hardware_sheet {sheet, columns?}`: for each purchased part the design lists (parts only, every level), in the parts list's order, a shaded isometric view of its first placement, fitted into its cell of a grid over the sheet's drawing space above its title block, and a centred note under it: part number (else name), description, QTY. One undo step.
+- Each picture is an ordinary base view and each label an ordinary note on it, so they move, rescale and delete as usual.
+- Refused when the drawing draws another design, when no part (or more than 64) is purchased, when `columns` is outside 1–8, or when a picture fits its cell at no preset scale.
+- `bom::Row::placements()` exposes the occurrence paths a row counts.
+- Limit: the labels are written when the sheet is made.
+
+## Validation
+- `cargo test -p solidcraft-engine --lib -- drawing_hardware hostile_params_never_panic schema:: cmd::drawing::tests cmd::drawing_table`: all passed.
+- `cargo clippy -p solidcraft-doc -p solidcraft-engine --lib --tests -- -D warnings`: clean.
+- `cargo xtask ci`: <run before filing>
+
+## Screenshots
+<a hardware sheet of a sample enclosure>
+```
+
+### Item 7: plan, not started
+
+Shaded pictures already blend by body opacity (`product_scene.rs` passes `model_body_opacity`; `render/src/job/image.rs` sorts by alpha). What's missing is the lines: a transparent body still hides the edges behind it. Plan:
+1. An opt-in view setting `see_through: bool` (`ViewOverrides` and `ViewSettings`, a pending drawing-format file, a `drawing.view.*` param). Changing every view where a body has opacity < 1 would change existing drawings, which needs a maintainer talk.
+2. Exact path (`drawing_view_exact.rs`): `Calls::draw` keeps lines by `of_reference: bool`. Generalise it to a keep-set, then draw opaque bodies' lines against opaque bodies only, and the transparent bodies' lines against everything.
+3. Mesh paths (`in_front`, `drawing_view_lines.rs`): the same occluder rule, as `reference_hides_model` does for reference parts.
+4. Tests beside the reference-part tests in `drawing_view_exact.rs` / `drawing_view_tests.rs`: a box inside a transparent box shows its edges as visible lines.
+
+**Overlap:** two firings ran at once tonight (run 2 scheduled, run 3 by hand). If the schedule fires while a by-hand run is going, they collide on the same item; a by-hand run should check this log on the remote first.
+
+**Next run:** item 2 if #18991 has merged. Otherwise item 7 (start with the setting + exact path) or item 11's #5942 round bend relief, if Andrews needs it. Follow-ups if wanted: item 3's panel row and tolerances in the second unit, and item 6's live labels.

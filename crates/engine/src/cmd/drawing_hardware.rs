@@ -183,6 +183,7 @@ fn hardware_sheet(s: &mut Session, p: &Value) -> Result<Value> {
             align: Some(HAlign::Centre),
             branches: Vec::new(),
             hardware: None,
+            format: false,
         };
         staged.add_views([Arc::new(view.clone())]);
         staged.notes.add([Arc::new(note.clone())]);

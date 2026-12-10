@@ -287,3 +287,23 @@ Changes a default: no (off unless a view sets it)
 
 **Next run:** item 2 if #18991 has merged. Otherwise item 11's #5942 (round-hole and straight bend relief, kernel work in `solidcore/`), or follow-ups: item 7's panel checkbox, item 3's panel row and tolerances in the second unit, item 6's live labels.
 
+
+## Personal build
+
+`andrews/main` = upstream main + these branches, merged in this order; rebuilt from scratch every run (see the task prompt). A push to it builds a Windows portable zip in GitHub Actions and publishes it as the release `andrews-latest`; the on-computer "SolidCraft personal build installer" task downloads it each weekday morning.
+
+1. `andrews/build-workflow` (`.github/workflows/andrews-build.yml`, fork only)
+2. `andrews/dual-dimensions`
+3. `andrews/colour-key`
+4. `andrews/hardware-sheet`
+5. `andrews/see-through-views`
+
+## 2026-12-10 (by hand, ~22:30 UTC): personal build set up
+
+The owner wants his features usable now, on top of the newest SolidCraft, without waiting for upstream. Created `andrews/build-workflow` and `andrews/main`, and rebased the four finished branches onto upstream main c592b62fa5:
+- `dual-dimensions`: conflict in `crates/doc/src/drawing/dimension.rs`; upstream now reads a length with `reading_label_in(LabelKind::Length, ...)` where the branch had `length_in_format`; kept upstream's call and added the bracketed second unit.
+- `colour-key`: upstream's `body_appearance_chain` now takes `&BodyCreators`; `model_body_assigned_look` passes `&BodyCreators::search(self)`.
+- `hardware-sheet`: upstream's `Note` gained `format: bool`; the hardware sheet's labels set `format: false`.
+- `see-through-views`: rebased cleanly.
+`cargo +stable check -p solidcraft-doc -p solidcraft-engine --lib` on the merged `andrews/main`: OK. Tests not run this time.
+`andrews/color-key` is superseded by `andrews/colour-key`; never merge it.

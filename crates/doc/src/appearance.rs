@@ -469,7 +469,7 @@ impl Document {
     /// The look a body is given in this design: its own, else its component's. None when it shows
     /// only its material's or a file's, which no one gave it here.
     pub(crate) fn model_body_assigned_look(&self, body: &crate::ModelBody) -> Option<Look> {
-        let chain = self.body_appearance_chain(body.definition_name(), self.model_body_component(body));
+        let chain = self.body_appearance_chain(body.definition_name(), self.model_body_component(body), &BodyCreators::search(self));
         chain.body.or(chain.component)
     }
 

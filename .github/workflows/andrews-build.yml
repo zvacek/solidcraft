@@ -1,0 +1,90 @@
+# Andrews personal build (fork only: zvacek/solidcraft).
+#
+# Every push to andrews/main (upstream main plus the Andrews feature branches) builds a portable
+# Windows x64 zip and publishes it as the release `andrews-latest`, replacing the previous one.
+# A task on the owner's computer downloads that zip, so new features are usable without waiting
+# for an upstream release.
+#
+# The version is `<Cargo.toml version>-test+andrews.<shortsha>`: the in-app updater treats a
+# `-test` build as a development build and never offers to replace it with an official release.
+name: Andrews build
+
+on:
+  push:
+    branches: [andrews/main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: andrews-build
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  windows:
+    name: Windows portable (x64)
+    if: github.repository == 'zvacek/solidcraft'
+    runs-on: windows-2025
+    timeout-minutes: 300
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: v
+        shell: bash
+        run: |
+          base=$(awk '/^\[workspace.package\]/{p=1;next} /^\[/{p=0} p && /^version *=/{gsub(/"/,"",$3); print $3; exit}' Cargo.toml)
+          short=$(git rev-parse --short=7 HEAD)
+          echo "version=${base%%-*}-test+andrews.$short" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          key: andrews-windows-x64
+      - name: Build and package (portable zip)
+        shell: pwsh
+        env:
+          SOLIDCRAFT_VERSION: ${{ steps.v.outputs.version }}
+        run: ./packaging/windows/package.ps1 -Arch x64 -PortableOnly
+      - name: Name the zip
+        shell: bash
+        run: |
+          mkdir -p out
+          cp dist/release/*-portable.zip out/solidcraft-andrews-windows-x64-portable.zip
+          printf '%s\n%s\n' "${{ steps.v.outputs.version }}" "$GITHUB_SHA" > out/andrews-version.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: andrews-windows-portable
+          path: out/*
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    name: Publish andrews-latest
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: andrews-windows-portable
+          path: out
+      - name: Replace the andrews-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.windows.outputs.version }}
+        run: |
+          gh release delete andrews-latest --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          gh release create andrews-latest out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --title "Andrews build $VERSION" \
+            --notes "Personal build: upstream main plus the Andrews feature branches merged into andrews/main ($GITHUB_SHA). Not an official SolidCraft release."

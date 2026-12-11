@@ -23,6 +23,9 @@ fn schemas_and_the_key_check_agree() {
     ];
     assert_keys(input_schema_for::<DrawingCreateParams>(), &create);
     let set = [
+        "alternate_decimals",
+        "alternate_unit",
+        "alternate_unit_shown",
         "font",
         "fraction_denominator",
         "language",

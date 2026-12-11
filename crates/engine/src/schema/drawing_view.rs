@@ -636,6 +636,9 @@ pub struct ViewSet {
     /// The configuration of the design it draws.
     #[serde(deserialize_with = "super::present")]
     pub configuration: Option<Option<ConfigurationParam>>,
+    /// Whether a body drawn less than fully opaque lets the lines behind it show.
+    #[serde(deserialize_with = "super::present")]
+    pub see_through: Option<Option<bool>>,
     /// How far the view's boundary grows from the model's box towards the box that also holds its
     /// reference parts, each side on its own: 0 to 100.
     #[serde(deserialize_with = "super::present")]
@@ -795,6 +798,8 @@ pub struct SettingsResult {
     /// The configuration of the design it draws: `"active"`, or `{"row": id}` for a row of the
     /// design's configuration table.
     pub configuration: ConfigurationResult,
+    /// Whether a body drawn less than fully opaque lets the lines behind it show.
+    pub see_through: SettingResult<bool>,
 }
 
 /// A view's configuration as inspect shows it: the setting, and what it draws.
@@ -1168,6 +1173,10 @@ pub struct BaseParams {
     #[serde(default, deserialize_with = "super::present", skip_serializing_if = "Option::is_none")]
     #[schemars(with = "ConfigurationParam")]
     pub configuration: Option<ConfigurationParam>,
+    /// Whether a body drawn less than fully opaque lets the lines behind it show (false when not given).
+    #[serde(default, deserialize_with = "super::present", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "bool")]
+    pub see_through: Option<bool>,
 }
 
 /// What `drawing.view.projected` takes: its parent, the side of it it sits on, and where.

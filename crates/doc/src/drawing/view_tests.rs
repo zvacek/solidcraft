@@ -695,6 +695,23 @@ fn a_chain_of_views_is_at_most_its_depth() {
     assert_eq!(why, format!("view {}: a chain of views is at most {MAX_VIEW_DEPTH} views", ids::encode(deepest)));
 }
 
+/// A view sees through bodies drawn less than fully opaque only when its chain says so: off by
+/// default, followed from its parent, its own choice winning. Saved only when set, and read back.
+#[test]
+fn a_view_sees_through_only_when_its_chain_says_so() {
+    let (mut d, _, [front, right, top]) = three();
+    assert_eq!(d.resolve_view(top).unwrap().see_through, Setting { value: false, set_by: SetBy::Default });
+    assert!(!serde_json::to_string(&d.view(top).unwrap().settings).unwrap().contains("see_through"));
+    view_mut(&mut d, front).settings.see_through = Some(true);
+    assert_eq!(d.resolve_view(top).unwrap().see_through, Setting { value: true, set_by: SetBy::Parent(front) });
+    view_mut(&mut d, right).settings.see_through = Some(false);
+    assert_eq!(d.resolve_view(top).unwrap().see_through, Setting { value: false, set_by: SetBy::Parent(right) });
+    let saved = serde_json::to_value(&d.view(front).unwrap().settings).unwrap();
+    assert_eq!(saved["see_through"], serde_json::json!(true));
+    let read: ViewOverrides = serde_json::from_value(saved).unwrap();
+    assert_eq!(read.see_through, Some(true));
+}
+
 /// A view resolves through its chain of parents: its basis turned down the chain in the drawing's
 /// projection, each setting from the nearest view that sets it, then the default, saying who gave
 /// it, and its own reference_shown_percent.

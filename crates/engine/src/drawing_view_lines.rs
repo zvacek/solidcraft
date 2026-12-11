@@ -133,6 +133,9 @@ pub struct LineRequest {
     /// Reference parts' hidden lines too.
     pub reference_hidden: bool,
     pub reference_hides_model: bool,
+    /// Bodies drawn less than fully opaque hide none of the model's lines but their own
+    /// ([`crate::drawing_view::Shown::translucent`]).
+    pub see_through: bool,
     /// The edges where faces meet smoothly too.
     pub tangent_edges: bool,
     /// The chord they are sampled at, on paper.
@@ -269,6 +272,7 @@ fn meshed(
     // The scene places the shown bodies in the shown set's order, one placement each.
     for (placement, body) in scene.placements.iter_mut().zip(&shown.bodies) {
         placement.reference = body.reference;
+        placement.clear = request.see_through && body.translucent && !body.reference;
         if let Some(omit) = shown.section_edges.get(&body.index) {
             omit.show_wall_edges(&mut placement.visibility, &mut placement.tangent);
             for edge in &omit.omitted {
@@ -1048,7 +1052,15 @@ mod tests {
         let shows = crate::drawing_view::shows(&set, &basis, &extents, 0.0);
         let scale: solidcraft_geom::drawing_view::Scale = "1:1".parse().unwrap();
         let frame = crate::drawing_view::frame(basis, scale, &extents.model, Vec2::new(210.0, 148.5), "test").unwrap();
-        let request = LineRequest { shows, hidden: true, reference_hidden: false, reference_hides_model: false, tangent_edges, chord_mm: CHORD_MM };
+        let request = LineRequest {
+            shows,
+            hidden: true,
+            reference_hidden: false,
+            reference_hides_model: false,
+            see_through: false,
+            tangent_edges,
+            chord_mm: CHORD_MM,
+        };
         (set, frame, request)
     }
 

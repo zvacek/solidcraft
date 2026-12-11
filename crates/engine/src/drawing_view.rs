@@ -138,6 +138,9 @@ impl fmt::Display for Unmeasured {
     }
 }
 
+/// The opacity from which a body is drawn as opaque, as the viewport takes it.
+const OPAQUE: f64 = 0.999;
+
 /// One body a view shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shown {
@@ -149,6 +152,9 @@ pub struct Shown {
     pub body: String,
     /// It is placed through a reference occurrence ([`solidcraft_doc::Document::reference_occurrences`]).
     pub reference: bool,
+    /// It is drawn less than fully opaque ([`solidcraft_doc::Document::model_body_opacity`]): in a
+    /// view that sees through such bodies, it hides none of the model's lines but its own.
+    pub translucent: bool,
 }
 
 /// How a view draws its two kinds of part.
@@ -815,7 +821,8 @@ pub fn shown(s: &Session) -> std::result::Result<ShownSet, Unmeasured> {
         .map(|(index, b)| {
             let (path, body) = placed.remove(&b.name).unwrap_or_else(|| (Vec::new(), b.definition_name().to_string()));
             let reference = path.iter().any(|occurrence| references.contains(occurrence));
-            Shown { index, path, body, reference }
+            let translucent = s.doc.model_body_opacity(b) < OPAQUE;
+            Shown { index, path, body, reference, translucent }
         })
         .collect();
     if bodies.is_empty() {

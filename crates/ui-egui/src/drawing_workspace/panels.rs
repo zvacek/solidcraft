@@ -234,12 +234,16 @@ pub(super) struct ViewEdit {
     style: VisualStyle,
     /// Whether it draws tangent edges, as the Tangent edges tick shows it (#26524).
     tangent: TangentEdges,
+    /// Whether a body drawn less than fully opaque lets the lines behind it show, as the See
+    /// through tick shows it.
+    see_through: bool,
     /// The state of its assembly it sets itself; none: its parent's.
     exploded: Option<Exploded>,
-    /// The view's scale, visual style, tangent edges, assembly state and base orientation the
-    /// fields above were read from. When an Apply, an undo or another command changes them, the
-    /// fields are read again, so OK never writes back a value the view no longer has.
-    read: (Scale, VisualStyle, TangentEdges, Option<Exploded>, Option<ViewDirection>),
+    /// The view's scale, visual style, tangent edges, see through, assembly state and base
+    /// orientation the fields above were read from. When an Apply, an undo or another command
+    /// changes them, the fields are read again, so OK never writes back a value the view no
+    /// longer has.
+    read: (Scale, VisualStyle, TangentEdges, bool, Option<Exploded>, Option<ViewDirection>),
     /// The components and bodies the view's source places, each ticked when the view draws it
     /// (#22107). Read once as the panel opens, and again when what it was read from changes.
     bodies: Option<Bodies>,
@@ -403,12 +407,12 @@ pub(super) fn view_editor(app: &mut SolveApp, ui: &mut egui::Ui, selected: Optio
                 hide_bodies: settings.hide_bodies.value,
                 shows: settings.shows.value,
             };
-            let display = (settings.visual_style.value, settings.tangent_edges.value);
+            let display = (settings.visual_style.value, settings.tangent_edges.value, settings.see_through.value);
             (view.id, settings.scale.value, display, from, inherited, settings.flat.is_some(), has_parent, exploded, base_direction)
         })
     });
     // A flat pattern view draws one body's flat, not the model's bodies: it has no list to choose from.
-    let Some((view, scale, (style, tangent), from, inherited, flat, has_parent, exploded, base_direction)) = resolved else {
+    let Some((view, scale, (style, tangent, see_through), from, inherited, flat, has_parent, exploded, base_direction)) = resolved else {
         return ui_kit::button(ui, tr!("ui.cancel"), Button::Normal).clicked();
     };
     // The press-in hardware holes a flat pattern view can have a callout of (#20112).
@@ -421,7 +425,7 @@ pub(super) fn view_editor(app: &mut SolveApp, ui: &mut egui::Ui, selected: Optio
     let mut callout = None;
     let mut orient_apply = false;
     let mut current_direction = base_direction;
-    let read = (scale, style, tangent, exploded, base_direction);
+    let read = (scale, style, tangent, see_through, exploded, base_direction);
     let mut edit = app.drawing_workspace.view_edit.take().filter(|edit| edit.view == view && edit.read == read).unwrap_or_else(|| {
         let (orientation, angle) = match base_direction.and_then(|direction| direction.named_and_angle()) {
             Some((named, degrees)) => (Some(named), super::placement::format_angle_deg(degrees)),
@@ -434,6 +438,7 @@ pub(super) fn view_editor(app: &mut SolveApp, ui: &mut egui::Ui, selected: Optio
             scale: scale.to_string(),
             style,
             tangent,
+            see_through,
             exploded,
             read,
             bodies: None,
@@ -473,6 +478,8 @@ pub(super) fn view_editor(app: &mut SolveApp, ui: &mut egui::Ui, selected: Optio
             let mut shown = edit.tangent == TangentEdges::Show;
             ui_kit::checkbox(ui, tr!("ui.drawing_panel.tangent"), &mut shown);
             edit.tangent = if shown { TangentEdges::Show } else { TangentEdges::Hide };
+            // Bodies drawn less than fully opaque hide none of the lines behind them.
+            ui_kit::checkbox(ui, tr!("ui.drawing_panel.see_through"), &mut edit.see_through);
         }
         // Only a design with exploded views (or a view that saves one) has a choice to make. A flat
         // pattern view draws one body, not the assembly.
@@ -549,7 +556,7 @@ pub(super) fn view_editor(app: &mut SolveApp, ui: &mut egui::Ui, selected: Optio
         let next = ViewDirection::rotated(named, degrees);
         if current_direction != Some(next) && super::placement::apply_orientation(app, view, named, degrees) {
             current_direction = Some(next);
-            edit.read.4 = Some(next);
+            edit.read.5 = Some(next);
         }
     }
     if let Some((feature, copy)) = callout {
@@ -578,6 +585,9 @@ pub(super) fn view_editor(app: &mut SolveApp, ui: &mut egui::Ui, selected: Optio
     }
     if edit.tangent != tangent {
         settings.insert("tangent_edges".into(), json!(edit.tangent));
+    }
+    if edit.see_through != see_through {
+        settings.insert("see_through".into(), json!(edit.see_through));
     }
     if edit.exploded != exploded {
         let value = match edit.exploded {

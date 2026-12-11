@@ -1573,7 +1573,8 @@ fn draw(
     let chord_mm = CHORD_MM.max(MIN_MODEL_CHORD_MM * view.scale.value.factor() * (1.0 + 1e-9));
     let reference_hides_model = view.reference_hides_model.value;
     let (hidden, reference_hidden) = (view.visual_style.value.draws_hidden(), view.reference_style.value.draws_hidden());
-    let request = LineRequest { shows: around, hidden, reference_hidden, reference_hides_model, tangent_edges, chord_mm };
+    let see_through = view.see_through.value;
+    let request = LineRequest { shows: around, hidden, reference_hidden, reference_hides_model, see_through, tangent_edges, chord_mm };
     let frame = match placement {
         Ok((_, frame)) => frame,
         Err(e) => return none(Status::Failed(reason(e))),
@@ -3643,7 +3644,8 @@ struct FillRegionEntry {
 }
 
 /// What a view's lines show: each body of the world state by the occurrences that place it, its
-/// definition's body name, whether it is a reference, its geometry where it stands, and its cosmetic
+/// definition's body name, whether it is a reference, whether it is drawn less than fully opaque
+/// (which a view that sees through such bodies draws apart), its geometry where it stands, and its cosmetic
 /// threads (which change no geometry, yet draw lines of their own). A world state
 /// with the same draws the same lines, so an appearance, or an edit taken back, draws nothing. It
 /// keys the whole set, not a view's own bodies: which bodies share a mesh, so the lines' last bits,
@@ -3651,7 +3653,7 @@ struct FillRegionEntry {
 /// draws (#13048), empty for one that can't be drawn, so an edit that moves only an overlay's parts
 /// draws the view again.
 #[derive(Debug, PartialEq)]
-pub(crate) struct SourceKey(Vec<Vec<(Vec<u64>, String, bool, u64, Vec<ThreadInfo>)>>);
+pub(crate) struct SourceKey(Vec<Vec<(Vec<u64>, String, bool, bool, u64, Vec<ThreadInfo>)>>);
 
 impl SourceKey {
     /// None when there is nothing to show, or a body's geometry has no key: a view drawn from it
@@ -3664,7 +3666,7 @@ impl SourceKey {
             let body = |one: &Shown| {
                 let body = set.body(one)?;
                 let threads = set.state.threads.iter().filter(|t| t.body == body.name).cloned().collect();
-                Some((one.path.clone(), one.body.clone(), one.reference, body.geometry_key()?, threads))
+                Some((one.path.clone(), one.body.clone(), one.reference, one.translucent, body.geometry_key()?, threads))
             };
             set.bodies.iter().map(body).collect::<Option<Vec<_>>>()
         };

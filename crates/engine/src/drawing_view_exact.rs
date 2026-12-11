@@ -373,6 +373,9 @@ pub(super) fn lines(
      -> std::result::Result<Exact, DrawError> {
         let prepare_ms = started.elapsed().as_secs_f64() * 1000.;
         let reference: Vec<bool> = (0..placed.len()).map(|i| shown.bodies.get(i).is_some_and(|b| b.reference)).collect();
+        // In a view that sees through them, the model's bodies drawn less than fully opaque.
+        let clear: Vec<bool> =
+            (0..placed.len()).map(|i| request.see_through && shown.bodies.get(i).is_some_and(|b| b.translucent && !b.reference)).collect();
         let mut drawn: Vec<std::result::Result<Vec<ViewLine>, Fallback>> = placed
             .iter()
             .map(|item| groups.get(item.group).ok_or(Fallback::Unread).and_then(|g| g.as_ref().map(|_| Vec::new()).map_err(|f| *f)))
@@ -392,7 +395,7 @@ pub(super) fn lines(
                 .as_slice()
         };
         if drawn.iter().any(Result::is_err) {
-            in_front(&reference, request.reference_hides_model, boxes(), &mut drawn);
+            in_front(&reference, &clear, request.reference_hides_model, boxes(), &mut drawn);
         }
         let mut exact = Exact {
             drawn,
@@ -430,16 +433,23 @@ pub(super) fn lines(
             model_chord: request.chord_mm / frame.scale().factor(),
         };
         // The model's lines, tested against the model, and against the reference parts when they hide it.
+        // A body seen through hides none of them: its own lines are tested against the whole model.
         let model: Vec<usize> = (0..placed.len()).filter(|i| !reference[*i] || request.reference_hides_model).collect();
-        calls.draw(&model, false, &cancel, &mut exact)?;
-        // The reference parts' own lines, tested against everything: every reference part, first, so one
-        // on a model line keeps all of it, then each model body that may hide one drawn exact.
+        let opaque: Vec<usize> = model.iter().copied().filter(|i| !clear[*i]).collect();
+        let is_clear = |i: usize| clear.get(i) == Some(&true);
+        calls.draw(&opaque, false, &|i| !is_clear(i), &cancel, &mut exact)?;
+        if clear.contains(&true) {
+            calls.draw(&model, false, &is_clear, &cancel, &mut exact)?;
+        }
+        // The reference parts' own lines, tested against everything not seen through: every reference
+        // part, first, so one on a model line keeps all of it, then each model body that may hide one
+        // drawn exact.
         let drawn_exact: Vec<usize> = (0..placed.len()).filter(|i| reference[*i] && exact.drawn.get(*i).is_some_and(Result::is_ok)).collect();
         if !drawn_exact.is_empty() {
             let hides_one = |i: usize| drawn_exact.iter().any(|r| may_hide(boxes().get(i).copied().flatten(), boxes().get(*r).copied().flatten()));
             let (parts, others): (Vec<usize>, Vec<usize>) = (0..placed.len()).partition(|i| reference[*i]);
-            let scene: Vec<usize> = parts.into_iter().chain(others.into_iter().filter(|i| hides_one(*i))).collect();
-            calls.draw(&scene, true, &cancel, &mut exact)?;
+            let scene: Vec<usize> = parts.into_iter().chain(others.into_iter().filter(|i| !is_clear(*i) && hides_one(*i))).collect();
+            calls.draw(&scene, true, &|_| true, &cancel, &mut exact)?;
         }
         Ok(exact)
     };
@@ -524,16 +534,19 @@ impl Calls<'_> {
 
     /// One `hidden_lines` call, its scene each of `members` that `hlr` can draw, in that order: the
     /// lines of the members still drawn exact that are reference parts, or not, as `of_reference`
-    /// says. A replay with a missing projection asks the caller to prepare bodies and retry.
+    /// says, and that `only` keeps. A replay with a missing projection asks the caller to prepare
+    /// bodies and retry.
     fn draw(
         &mut self,
         members: &[usize],
         of_reference: bool,
+        only: &dyn Fn(usize) -> bool,
         cancel: &(dyn Fn() -> bool + Sync),
         exact: &mut Exact,
     ) -> std::result::Result<(), DrawError> {
-        let keep: Vec<bool> =
-            (0..self.placed.len()).map(|i| self.reference.get(i) == Some(&of_reference) && exact.drawn.get(i).is_some_and(Result::is_ok)).collect();
+        let keep: Vec<bool> = (0..self.placed.len())
+            .map(|i| self.reference.get(i) == Some(&of_reference) && only(i) && exact.drawn.get(i).is_some_and(Result::is_ok))
+            .collect();
         let shown_at: Vec<usize> = members.iter().copied().filter(|&i| self.group(i).is_some()).collect();
         if !shown_at.iter().any(|i| keep.get(*i) == Some(&true)) {
             return Ok(());
@@ -954,13 +967,15 @@ fn may_hide(other: ViewBox, mine: ViewBox) -> bool {
 
 /// Sends to the mesh each body `drawn` still draws exact that a body drawn from the mesh may hide
 /// ([`may_hide`], on `boxes`): any body hides a reference part, and one that isn't a reference part
-/// (as `reference` says) hides the model, as reference parts do when they `hide_model`.
-fn in_front(reference: &[bool], hide_model: bool, boxes: &[ViewBox], drawn: &mut [std::result::Result<Vec<ViewLine>, Fallback>]) {
+/// (as `reference` says) hides the model, as reference parts do when they `hide_model`. A body seen
+/// through (as `clear` says) hides only the bodies seen through.
+fn in_front(reference: &[bool], clear: &[bool], hide_model: bool, boxes: &[ViewBox], drawn: &mut [std::result::Result<Vec<ViewLine>, Fallback>]) {
     let outside: Vec<usize> = (0..drawn.len()).filter(|i| drawn.get(*i).is_some_and(Result::is_err)).collect();
     let is_reference = |i: usize| reference.get(i) == Some(&true);
+    let is_clear = |i: usize| clear.get(i) == Some(&true);
     let box_of = |i: usize| boxes.get(i).copied().flatten();
     for (i, slot) in drawn.iter_mut().enumerate().filter(|(_, slot)| slot.is_ok()) {
-        let hides = |j: &usize| is_reference(i) || hide_model || !is_reference(*j);
+        let hides = |j: &usize| (is_reference(i) || hide_model || !is_reference(*j)) && (!is_clear(*j) || is_clear(i));
         if outside.iter().filter(|j| hides(j)).any(|j| may_hide(box_of(*j), box_of(i))) {
             *slot = Err(Fallback::InFront);
         }
@@ -1207,6 +1222,7 @@ mod tests {
                 hidden: true,
                 reference_hidden: false,
                 reference_hides_model: false,
+                see_through: false,
                 tangent_edges: false,
                 chord_mm: super::super::CHORD_MM,
             };
@@ -1482,6 +1498,7 @@ mod tests {
             hidden: true,
             reference_hidden: false,
             reference_hides_model: false,
+            see_through: false,
             tangent_edges: false,
             chord_mm: super::super::CHORD_MM,
         };

@@ -7,16 +7,16 @@ One entry per overnight run. Items (in order) are in the scheduled task's prompt
 | # | Item | Status |
 |---|---|---|
 | 1 | Bend notes on the drawing flat pattern | **Skipped**: shipped upstream on main, [#28296](https://github.com/tangency-labs/solidcraft/pull/28296) merged 8 Dec 21:30 UTC (also claimed by draft [#26538](https://github.com/tangency-labs/solidcraft/pull/26538)). |
-| 2 | Bend direction colours + bend line legend | **Deferred**: open [#18991](https://github.com/tangency-labs/solidcraft/pull/18991) (CamWight, updated 8 Dec) recolours the same bend lines (one colour for all bends, per-kind colour preferences). An up/down split + legend should build on it after it merges; tracked in [#25624](https://github.com/tangency-labs/solidcraft/issues/25624) ("a style per bend kind"). Re-check each run. |
+| 2 | Bend direction colours + bend line legend | **Deferred**: open [#18991](https://github.com/tangency-labs/solidcraft/pull/18991) (CamWight, still open 11 Dec 01:24 UTC) recolours the same bend lines (one colour for all bends, per-kind colour preferences). An up/down split + legend should build on it after it merges; tracked in [#25624](https://github.com/tangency-labs/solidcraft/issues/25624) ("a style per bend kind"). Re-check each run. |
 | 3 | Dual dimensions, mm in brackets | **Done, tested** (run 3): `andrews/dual-dimensions`. Engine test now run and passing; clippy clean. Panel UI and tolerances in the second unit are follow-ups. |
 | 4 | Per-part colours + COLOR KEY table | **Done, tested** (run 3): `andrews/colour-key`, now holding both overlapping branches (run 2's `andrews/color-key` merged in; that branch can be deleted). `drawing.table.add kind: colour_key`. Per-part colours in views were already upstream (#27971). |
 | 5 | Auto-balloon an exploded view | **Skipped**: draft [#13068](https://github.com/tangency-labs/solidcraft/pull/13068) by CamWight, who is assigned [#13067](https://github.com/tangency-labs/solidcraft/issues/13067). |
 | 6 | Hardware sheet | **Done, tested** (run 3): `andrews/hardware-sheet`, new command `drawing.hardware_sheet`. |
-| 7 | Transparent / see-through shaded views | **Done, tested** (run 4): `andrews/see-through-views`. Opt-in per view (`see_through`, off by default), so no default changes. |
+| 7 | Transparent / see-through shaded views | **Done, tested** (run 4): `andrews/see-through-views`. Opt-in per view (`see_through`, off by default), so no default changes. Panel tick added run 5. |
 | 8 | Weld symbols on the drawing sheet | **Skipped**: shipped upstream, [#21761](https://github.com/tangency-labs/solidcraft/pull/21761) merged 26 Nov (#7259 closed); the checklist's "planned" is the toolbar button. |
 | 9 | Half and aligned section views | **Skipped**: open [#19405](https://github.com/tangency-labs/solidcraft/pull/19405) by CamWight covers full, half, offset and aligned. |
 | 10 | Bend allowance / K-factor | **Skipped**: shipped, [#19702](https://github.com/tangency-labs/solidcraft/pull/19702) merged 27 Nov (#6794 closed), rule packs keep it on export ([#25855](https://github.com/tangency-labs/solidcraft/pull/25855)). |
-| 11 | Corner reliefs and partial flanges | **Mostly shipped**: partial flanges [#23558](https://github.com/tangency-labs/solidcraft/pull/23558) (#5943 closed); bend reliefs rectangular/obround/tear and corner reliefs notch/round/rectangular/tear exist. Open and unassigned: [#5942](https://github.com/tangency-labs/solidcraft/issues/5942) (round-hole and straight bend relief) and [#5945](https://github.com/tangency-labs/solidcraft/issues/5945) (corner relief scope). Kernel geometry work in `solidcore/`; not started. |
+| 11 | Corner reliefs and partial flanges | **Mostly shipped**: partial flanges [#23558](https://github.com/tangency-labs/solidcraft/pull/23558) (#5943 closed); bend reliefs rectangular/obround/tear and corner reliefs notch/round/rectangular/tear exist. Open and unassigned: [#5942](https://github.com/tangency-labs/solidcraft/issues/5942) (round-hole and straight bend relief) and [#5945](https://github.com/tangency-labs/solidcraft/issues/5945) (corner relief scope). Kernel geometry work in `solidcore/`; not started. **Deferred** (run 5): round-hole and straight bend reliefs are not SolidWorks relief types (SW offers rectangular, obround, tear, all here already), so Andrews' parts don't need them; corner-relief scope is a kernel job and open [#29748](https://github.com/tangency-labs/solidcraft/pull/29748) (raykholo, junction reliefs) works in the same code. Revisit if Andrews asks. |
 
 ## 2026-12-08 (run 1, by hand, 22:41 UTC)
 
@@ -287,6 +287,32 @@ Changes a default: no (off unless a view sets it)
 
 **Next run:** item 2 if #18991 has merged. Otherwise item 11's #5942 (round-hole and straight bend relief, kernel work in `solidcore/`), or follow-ups: item 7's panel checkbox, item 3's panel row and tolerances in the second unit, item 6's live labels.
 
+
+## 2026-12-11 (run 5, scheduled, fired 10 Dec 23:49; finished ~02:45 UTC)
+
+**Setup.** Fork and `upstream` fetched (depth 60; main at 65fb61712a). Checklist doc opened (read-only). New box: 16 GB swap; stable 1.97 (`static.rust-lang.org` blocked, so no pinned 1.99.1), `-j2`, deps at opt-level 0 locally (not committed). This run's GitHub access can't read `tangency-labs/solidcraft` issues directly (403), only through search; add that repository to the task if issue bodies are needed.
+
+**Item 2, still deferred.** #18991 open (updated 11 Dec 01:24 UTC).
+
+**Item 11, deferred** (see table). Every numbered item is now done, skipped or deferred, so this run took the first follow-up the log lists.
+
+**Follow-up for item 7: a See through tick in the view's panel** (`andrews/see-through-views`, rebased onto 65fb61712a, new commit e51fe9517f).
+Compare: https://github.com/tangency-labs/solidcraft/compare/main...zvacek:solidcraft:andrews/see-through-views
+- `crates/ui-egui/src/drawing_workspace/panels.rs`: "See through transparent bodies" tick under Tangent edges (not on flat pattern views); read with the view's other display settings, so an undo or another command re-reads it; OK/Apply sends `see_through` only when it changed.
+- String in `assets/locales/pending/drawing-view-see-through.json` (en, de, es, fr, it).
+- Test `drawing_workspace::tests::a_views_panel_sets_see_through` (off by default; tick + OK sets it on the base view only, the projected view follows, one undo step, undo restores).
+
+Testing:
+- `cargo test -p solidcraft-ui-egui --lib -- drawing_workspace::`: **111 passed, 0 failed** (incl. the new test and `a_views_panel_shows_tangent_edges`).
+- `cargo xtask lists`: ok (pending locale file folds cleanly). rustfmt clean. `cargo check -p solidcraft-ui-egui --lib`: no warnings.
+- Note: upstream's `drawing_sheet_page.rs:1907` uses `LocalKey::update` (Rust 1.99+), so on stable 1.97 the ui-egui **test** build needs a local one-line edit (`.with(|c| c.set(c.get() + 1))`); not committed. Not a problem on the pinned toolchain.
+- Not run: clippy, `cargo xtask ci`.
+
+PR (if offered upstream, fold into the item 7 PR above): add to its Change list: "- A view's panel has a See through transparent bodies tick under Tangent edges (not on a flat pattern view); OK saves only that setting." and to Validation: "`cargo test -p solidcraft-ui-egui --lib -- drawing_workspace::`: 111 passed (new: `a_views_panel_sets_see_through`)."
+
+**Personal build.** `andrews/main` rebuilt on upstream 65fb61712a with all five branches, no conflicts; `cargo check -p solidcraft-doc -p solidcraft-engine -p solidcraft-ui-egui --lib`: OK, no warnings. Pushed (54d5c79650).
+
+**Next run:** item 2 if #18991 has merged. Otherwise follow-ups: item 3's Drawing settings panel row for the second unit (`panels.rs` next to `length_format_fields`), then item 3's tolerances in the second unit, then item 6's live labels.
 
 ## Personal build
 

@@ -231,6 +231,10 @@ pub struct Row {
     /// Its finish: the first of its definitions' finish properties, else the first free property
     /// named `finish` (what a part had before it was a property of its own).
     pub finish: String,
+    /// The colours its definitions' own bodies are given in this design (each body's own look, else
+    /// its component's), each once, in body order: what a colour key lists. A material's or an
+    /// imported file's look is the body's, not a colour given to the part, so it adds none.
+    pub colours: Vec<crate::appearance::Look>,
     /// The definitions' free properties; where several give one name, the first's.
     pub properties: BTreeMap<String, String>,
     /// The physical materials of what one of its parts stands for, each once, in body order: a
@@ -524,6 +528,7 @@ impl<'a> Tree<'a> {
             description: metadata.description().unwrap_or_default().to_string(),
             revision: metadata.revision().unwrap_or_default().to_string(),
             finish: metadata.finish().unwrap_or_default().to_string(),
+            colours: self.colours_of(&[0]),
             properties: BTreeMap::new(),
             // Filled in by `name_materials`.
             materials: Vec::new(),
@@ -733,6 +738,7 @@ impl<'a> Tree<'a> {
             description: String::new(),
             revision: String::new(),
             finish: String::new(),
+            colours: Vec::new(),
             properties: BTreeMap::new(),
             count,
             // Rows with different kits are different rows, to any depth, so every part of the parent
@@ -770,7 +776,24 @@ impl<'a> Tree<'a> {
             .map(str::to_string)
             .or_else(|| row.properties.get(crate::metadata::FINISH).filter(|f| !f.is_empty()).cloned())
             .unwrap_or_default();
+        row.colours = self.colours_of(&row.components);
         Some(row)
+    }
+
+    /// The looks the own bodies of `components` are given, each once, in body order
+    /// ([`Row::colours`]). A body with no look given adds none.
+    fn colours_of(&self, components: &[u64]) -> Vec<crate::appearance::Look> {
+        let mut looks: Vec<crate::appearance::Look> = Vec::new();
+        for &c in components {
+            for body in self.own_bodies(c) {
+                if let Some(look) = self.doc.model_body_assigned_look(body)
+                    && !looks.contains(&look)
+                {
+                    looks.push(look);
+                }
+            }
+        }
+        looks
     }
 
     /// Each row's materials, and its children's (Cameron, 2026-10-23): a part lists its own bodies';

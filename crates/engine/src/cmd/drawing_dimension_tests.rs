@@ -5302,3 +5302,58 @@ fn a_domes_tip_on_its_axis_is_a_corner() {
     reads(&read, 8.0, "8.00");
     assert_eq!(read["record"]["kind"], added["record"]["kind"]);
 }
+
+/// A drawing with a second length unit writes each length again in brackets after its own, from
+/// the unrounded measurement (dual dimensions): a length, a diameter, a chain's members and a
+/// `{value}` in a dimension's text. An angle, and a dimension beside its tolerance, keep one unit,
+/// and the number a dimension reads with no text of its own is the drawing's unit only. Bare
+/// brackets leave the unit out, and "" turns it off again.
+#[test]
+fn a_second_length_unit_reads_in_brackets_after_each_length() {
+    let (mut s, view) = front_view();
+    let drawing = s.drawing("test").unwrap().id;
+    run(&mut s, "drawing.close", json!({}));
+    run(&mut s, "solid.cylinder", json!({"radius": 6, "height": 42, "base": [40, -1, 15], "axis": "Y", "operation": "cut", "targets": ["Box"]}));
+    run(&mut s, "drawing.open", json!({"drawing": ids::encode(drawing)}));
+    let length = add(&mut s, view, json!({"length": {"edge": [40, 0, 30]}}));
+    let hole = json!({"body": "Box", "index": round_index(&s, [40.0, 0.0, 15.0], 6.0)});
+    let across = add(&mut s, view, json!({"radial": {"edge": hole}}));
+    let angle = run(&mut s, ADD, json!({"view": ids::encode(view), "kind": {"angle": {"a": [40, 0, 30], "b": [0, 0, 15]}}, "decimals": 1}));
+    let toleranced =
+        run(&mut s, ADD, json!({"view": ids::encode(view), "kind": {"length": {"edge": [0, 0, 15]}}, "tolerance": {"plus": 0.1, "minus": 0.1}}));
+    let chain = add(&mut s, view, json!({"chain": {"points": [[0, 0, 0], {"centre": hole}, [80, 0, 0]], "direction": "horizontal"}}));
+    let typed = run(&mut s, ADD, json!({"view": ids::encode(view), "kind": {"length": {"edge": [40, 0, 0]}}, "override_text": "{value} TYP"}));
+    let toleranced_text = toleranced["text"].clone();
+    let steps = s.undo.len();
+    let set = run(&mut s, "drawing.set", json!({"alternate_unit": "in", "alternate_decimals": 3}));
+    assert_eq!(set["alternate_length"], json!({"unit": "in", "decimals": 3}));
+    assert_eq!(s.undo.len(), steps + 1, "one undo step");
+    let read = |s: &mut Session, added: &Value| run(s, INSPECT, json!({"dimension": added["dimension"]}));
+    // 80 mm is 3.1496 in, 12 mm 0.4724 in, 40 mm 1.5748 in.
+    let now = read(&mut s, &length);
+    reads(&now, 80.0, "80.00 [3.150 in]");
+    assert_eq!(now["measured_text"], json!("80.00"), "the number alone is the drawing's unit");
+    reads(&read(&mut s, &across), 12.0, "Ø12.00 [0.472 in]");
+    reads(&read(&mut s, &angle), 90.0, "90.0°");
+    assert_eq!(read(&mut s, &toleranced)["text"], toleranced_text, "beside a tolerance: one unit");
+    let members: Vec<String> =
+        read(&mut s, &chain)["members"].as_array().into_iter().flatten().filter_map(|m| m["text"].as_str().map(str::to_string)).collect();
+    assert_eq!(members, ["40.00 [1.575 in]", "40.00 [1.575 in]"]);
+    assert_eq!(read(&mut s, &typed)["text"], json!("80.00 [3.150 in] TYP"));
+    // Its places follow each dimension's own unless it has its own.
+    run(&mut s, "drawing.set", json!({"alternate_unit_shown": false}));
+    reads(&read(&mut s, &length), 80.0, "80.00 [3.150]");
+    let e = s.execute("drawing.set", &json!({"alternate_decimals": 7})).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(e.contains("at most 6 decimal places"), "{e}");
+    let e = s.execute("drawing.set", &json!({"alternate_unit": "deg"})).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(e.contains("not a length unit"), "{e}");
+    let saved = s.drawing("test").unwrap().to_json().unwrap();
+    let saved: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(saved["alternate_length"], json!({"unit": "in", "decimals": 3, "show_unit": false}));
+    run(&mut s, "drawing.set", json!({"alternate_unit": ""}));
+    reads(&read(&mut s, &length), 80.0, "80.00");
+    assert_eq!(run(&mut s, "drawing.inspect", json!({}))["alternate_length"], Value::Null);
+    let e = s.execute("drawing.set", &json!({"alternate_decimals": 2})).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(e.contains("need an alternate_unit"), "{e}");
+    assert!(!s.drawing("test").unwrap().to_json().unwrap().contains("alternate_length"), "none: not saved");
+}

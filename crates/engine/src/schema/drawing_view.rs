@@ -1976,3 +1976,38 @@ pub struct MeasurementResult {
     /// `exact`, or `approximate` for an edge found again only by its pieces.
     pub status: &'static str,
 }
+
+/// Fill a sheet with a picture of each purchased part the design lists, each labelled with its
+/// part number, description and quantity: a hardware sheet.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(deny_unknown_fields)]
+pub struct HardwareSheetParams {
+    /// The sheet, by id or name: best an empty one, as the pictures fill its drawing space.
+    #[serde(deserialize_with = "super::drawing_sheet::sheet_ref")]
+    pub sheet: String,
+    /// How many pictures side by side, 1 to 8 (when not given, about as many across as down).
+    #[serde(default, deserialize_with = "super::present", skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = 8))]
+    pub columns: Option<u8>,
+}
+
+/// What `drawing.hardware_sheet` returns.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct HardwareSheetResult {
+    pub sheet: String,
+    /// One per purchased part, in the parts list's order: its view and its label (a note on it).
+    pub parts: Vec<HardwarePartResult>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub param_warnings: Vec<String>,
+}
+
+/// One purchased part on a hardware sheet.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct HardwarePartResult {
+    pub view: String,
+    pub note: String,
+    /// The label's text, as written on the sheet.
+    pub label: String,
+    pub scale: String,
+}

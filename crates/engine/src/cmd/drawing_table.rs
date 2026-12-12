@@ -52,7 +52,8 @@ pub static COMMANDS: &[CommandSpec] = &[
         .contract(&ADD_CONTRACT)
         .output(output_schema_for::<TableResult>)
         .params(
-            "sheet: id or name; kind: parts_list (at the top right; lists the component its sheet documents, else the design) or \
+            "sheet: id or name; kind: parts_list (at the top right; lists the component its sheet documents, else the design), \
+             colour_key (a parts list of the parts given a colour of their own: COLOUR, PART NUMBER, DESCRIPTION, QTY) or \
              revision (at the bottom left); set?: as drawing.table.edit → {table, sheet, record: as saved, warnings?}. A parts \
              list saves the numbers its view shows, if it has none saved, so what is printed doesn't move. One undo step; no \
              model is evaluated.",
@@ -96,13 +97,16 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
     let request: AddParams = crate::schema::read(ADD, p)?;
     let record = s.drawing(ADD)?.clone();
     let sheet = sheet_id(&record, &request.sheet, ADD)?;
-    let kind = match request.kind {
-        KindParam::Revision => Kind::Revision,
-        KindParam::PartsList => Kind::PartsList(new_list(s, &record, sheet)?),
+    let (kind, definition) = match request.kind {
+        KindParam::Revision => (Kind::Revision, None),
+        KindParam::PartsList => (Kind::PartsList(new_list(s, &record, sheet)?), None),
+        // A parts list read another way: every part at any depth, counted through its subassemblies.
+        KindParam::ColourKey => (Kind::PartsList(new_list(s, &record, sheet)?), Some(Kind::colour_key_table())),
     };
     let id = record.allocate_id(&mut s.ids).map_err(|e| bad(ADD, e.to_string()))?;
     let has_place = request.set.place.is_some();
-    let mut table = SheetTable { id, sheet, table: kind.default_table(), place: kind.default_place(), kind };
+    let table = definition.unwrap_or_else(|| kind.default_table());
+    let mut table = SheetTable { id, sheet, table, place: kind.default_place(), kind };
     apply(s, &record, &mut table, request.set, ADD)?;
     if !has_place {
         clear_default_place(s, &record, &mut table);

@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use solidcraft_geom::cell::{Content, Format, HAlign, Part, Source};
 use solidcraft_geom::drawing_view::is_paper_coordinate;
 use solidcraft_geom::paper::MAX_SIDE_MM;
-use solidcraft_geom::table::{self, BALLOONED, Column, Filter, Heading, Table};
+use solidcraft_geom::table::{self, BALLOONED, Column, Filter, Heading, Table, TextFilter};
 
 use super::by_id::Record;
 use super::{Drawing, SheetComponent, require};
@@ -30,6 +30,10 @@ use crate::{DocError, Result, ids};
 pub const MAX_TABLES: usize = 1_000;
 /// The most decimals a mass may show.
 const MAX_MASS_DECIMALS: u8 = 6;
+/// A parts list's column of the colours a part is drawn in ([`PartsList::rows_with`]).
+pub const COLOUR: &str = "colour";
+/// A parts list's column of the hex codes of those colours (`#c0392b`).
+pub const COLOUR_HEX: &str = "colour_hex";
 
 /// A table on a sheet.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -176,6 +180,15 @@ impl PartsList {
             if !row.finish.is_empty() {
                 fields.insert("finish".to_string(), row.finish.clone());
             }
+            // Columns named `colour` and `colour_hex` (none in a new parts list; a colour key has
+            // both, the second hidden, its filter) show the colours the part is given: each look's
+            // name, a picked colour by its hex code, and the codes. A part with no colour given has
+            // neither, so a free property of that name shows, as with `finish`.
+            if !row.colours.is_empty() {
+                let named = row.colours.iter().map(|look| if look.name == crate::appearance::CUSTOM { look.hex() } else { look.name.clone() });
+                fields.insert(COLOUR.to_string(), named.collect::<Vec<_>>().join("; "));
+                fields.insert(COLOUR_HEX.to_string(), row.colours.iter().map(crate::appearance::Look::hex).collect::<Vec<_>>().join("; "));
+            }
             // In one of the row it is listed under, as a list reads; `count` has them all.
             let quantity = match row.each_quantity.unwrap_or(row.quantity) {
                 Quantity::Count => Some(row.each.to_string()),
@@ -265,16 +278,25 @@ impl Kind {
                 column("date", "DATE", HAlign::Left),
             ],
         };
-        Table {
-            columns,
-            heading: Heading::Top,
-            row_height_mm: 7.0,
-            cap_mm: 3.5,
-            outline_line_mm: 0.7,
-            cell_line_mm: 0.35,
-            filter: Filter::default(),
-            overrides: Vec::new(),
-        }
+        table_of(columns)
+    }
+
+    /// A colour key, beside views that show parts in their assigned colours: a parts list whose rows
+    /// are the parts given a colour, each with its colour, part number, description and how many the
+    /// list counts. It is an ordinary parts list's definition, so it saves as one and its editor
+    /// changes it like one: a hidden `colour_hex` column, which only a coloured row fills, keeps
+    /// only those rows.
+    pub fn colour_key_table() -> Table {
+        let mut table = table_of(vec![
+            column(COLOUR, "COLOUR", HAlign::Left),
+            column("part_number", "PART NUMBER", HAlign::Left),
+            column("description", "DESCRIPTION", HAlign::Left),
+            column("quantity", "QTY", HAlign::Centre),
+            Column { printed: false, ..column(COLOUR_HEX, "HEX", HAlign::Left) },
+            Column { printed: false, ..column(BALLOONED, "BALLOONED", HAlign::Centre) },
+        ]);
+        table.filter = Filter { text: vec![TextFilter { column: COLOUR_HEX.into(), contains: "#".into() }], ..Filter::default() };
+        table
     }
 
     /// Where a new table of this kind goes: a parts list at the top right, a revision table at the
@@ -285,6 +307,20 @@ impl Kind {
             Kind::Revision => Corner::BottomLeft,
         };
         Place::Anchor { corner, offset_mm: [0.0, 0.0] }
+    }
+}
+
+/// A table of `columns`: headings on top, rows of 7 mm, each column as wide as its text.
+fn table_of(columns: Vec<Column>) -> Table {
+    Table {
+        columns,
+        heading: Heading::Top,
+        row_height_mm: 7.0,
+        cap_mm: 3.5,
+        outline_line_mm: 0.7,
+        cell_line_mm: 0.35,
+        filter: Filter::default(),
+        overrides: Vec::new(),
     }
 }
 

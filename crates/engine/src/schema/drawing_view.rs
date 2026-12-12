@@ -695,6 +695,10 @@ pub struct ViewSet {
     #[serde(deserialize_with = "super::present")]
     #[schemars(with = "String")]
     pub name: Option<String>,
+    /// Whether a flat pattern view draws its bend lines by direction, with a bend line legend.
+    #[serde(deserialize_with = "super::present")]
+    #[schemars(with = "bool")]
+    pub bend_colours: Option<bool>,
 }
 
 /// The parts of a view's label `drawing.view.edit` changes, each only when given (#13044).
@@ -930,6 +934,9 @@ pub struct InspectResult {
     /// Whether a detail view draws its region's outline round itself.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub border: Option<bool>,
+    /// Whether a flat pattern view draws its bend lines by direction, with a bend line legend.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bend_colours: Option<bool>,
     /// Which way it looks, as resolved through its parents.
     pub direction: ViewResult,
     pub place: PlaceParam,
@@ -1285,6 +1292,11 @@ pub struct FlatParams {
     #[serde(default, deserialize_with = "super::present", skip_serializing_if = "Option::is_none")]
     #[schemars(with = "FlatAlignment")]
     pub align: Option<FlatAlignment>,
+    /// Whether its bend lines are drawn by direction, up red and solid, down blue and dashed, with a
+    /// bend line legend under the flat (false when not given).
+    #[serde(default, deserialize_with = "super::present", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "bool")]
+    pub bend_colours: Option<bool>,
 }
 
 /// A flat view's resolve-once alignment. No flat reference is saved.

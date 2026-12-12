@@ -79,8 +79,14 @@ pub fn paper_svg_on(
                 LineRole::Ink => None,
                 role => Some(role.colour("", c.each_ref().map(String::as_str))),
             });
+            // A line in its own colour keeps it on white paper, in one ink or by kinds.
+            let own = match item {
+                GridItem::Stroke { colour: Some(own), .. } if paper.is_none() => Some(hex(*own)),
+                _ => None,
+            };
+            let colour = own.as_deref().or(colour);
             match item {
-                GridItem::Stroke { width, path, dashes } => {
+                GridItem::Stroke { width, path, dashes, .. } => {
                     w.out.push_str("<path ");
                     if let Some(colour) = colour {
                         let _ = write!(w.out, "stroke=\"{colour}\" ");

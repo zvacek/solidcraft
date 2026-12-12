@@ -136,8 +136,9 @@ pub struct GridPath {
 /// An item on the grid.
 #[derive(Clone, Debug, PartialEq)]
 pub enum GridItem {
-    /// A stroke `width` steps wide, at least one, dashed when it has `dashes`.
-    Stroke { width: i64, path: GridPath, dashes: Option<GridDashes> },
+    /// A stroke `width` steps wide, at least one, dashed when it has `dashes`, in its own `colour`
+    /// when it has one ([`Item::Stroke`]).
+    Stroke { width: i64, path: GridPath, dashes: Option<GridDashes>, colour: Option<[u8; 3]> },
     /// A fill's loops, each closed, filled even-odd.
     Fill { loops: Vec<GridPath> },
     /// A picture as the scene has it: its pixels are placed by [`crate::pixel_grid`], not this grid.
@@ -208,7 +209,7 @@ impl Prepared<'_> {
             let mut items = Vec::with_capacity(group.items.len());
             for (at, item) in group.items.iter().enumerate() {
                 match item {
-                    Item::Stroke { path, closed, width_mm, pattern } => {
+                    Item::Stroke { path, closed, width_mm, pattern, colour } => {
                         let Some(path) = walk(grid, path, *closed, &mut report, &mut placed)? else { continue };
                         let width = at_least_one(grid.steps(*width_mm)?, &mut report.widths_snapped);
                         let dashes = match pattern {
@@ -227,7 +228,7 @@ impl Prepared<'_> {
                             }
                             None => None,
                         };
-                        items.push(GridItem::Stroke { width, path, dashes });
+                        items.push(GridItem::Stroke { width, path, dashes, colour: *colour });
                     }
                     Item::Fill { region } => {
                         let mut loops = Vec::new();

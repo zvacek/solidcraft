@@ -2291,6 +2291,45 @@ mod tests {
         assert_eq!(h.app.session.undo.len(), steps, "and adds no undo step");
     }
 
+    /// A view's panel has a See through tick: off until a view sets it, which a projected view then
+    /// follows. OK saves only that setting, as one undo step.
+    #[test]
+    fn a_views_panel_sets_see_through() {
+        use serde_json::json;
+        let mut h = Harness::new();
+        h.app.home.open = false;
+        h.app.run("solid.box", json!({"length":40,"width":20,"height":3})).unwrap();
+        enter(&mut h.app, true).unwrap();
+        h.frames(4);
+        h.app.run("drawing.create", json!({})).unwrap();
+        let made = h.app.run("drawing.view.base", json!({"sheet": "Sheet 1"})).unwrap();
+        let base = solidcraft_engine::doc::ids::decode(made["view"].as_str().unwrap()).unwrap();
+        let made = h.app.run("drawing.view.projected", json!({"parent": made["view"], "side": "right"})).unwrap();
+        let right = solidcraft_engine::doc::ids::decode(made["view"].as_str().unwrap()).unwrap();
+        h.frames(4);
+        // (what the view draws, what it sets itself, whether it sets its own tangent edges)
+        let see_through = |h: &Harness, id: u64| {
+            let drawing = h.app.session.drawing("drawing.inspect").unwrap();
+            let own = &drawing.view(id).unwrap().settings;
+            (drawing.resolve_view(id).unwrap().see_through.value, own.see_through, own.tangent_edges.is_some())
+        };
+        assert_eq!(see_through(&h, base), (false, None, false), "off by default");
+        let steps = h.app.session.undo.len();
+        edit(&mut h.app, base, egui::pos2(400.0, 300.0));
+        h.frames(4);
+        h.step(&json!({"widget": "See through transparent bodies"})).unwrap();
+        h.frames(2);
+        h.step(&json!({"widget": "OK"})).unwrap();
+        h.frames(2);
+        assert!(h.app.drawing_workspace.options.is_none(), "OK closes the panel");
+        assert_eq!(see_through(&h, base), (true, Some(true), false), "the tick sets it, and nothing else");
+        assert_eq!(see_through(&h, right), (true, None, false), "the projected view follows");
+        assert_eq!(h.app.session.undo.len(), steps + 1, "one undo step");
+        h.step(&json!({"key":"Z", "cmd": true})).unwrap();
+        h.settle();
+        assert_eq!(see_through(&h, base), (false, None, false), "an undo puts it back");
+    }
+
     /// A view of an assembly with an exploded view offers it in the view's panel: picking it and OK
     /// saves the view drawing that exploded view, and picking Assembled puts it back. A projected
     /// view also offers Same as parent, which it shows until it picks its own. A design with no

@@ -611,6 +611,8 @@ pub struct ResolvedView {
     pub overlays: Setting<Arc<[Pose]>>,
     /// The configuration of the design it draws: the active one, or a row of its table.
     pub configuration: Setting<ViewConfiguration>,
+    /// Whether a body drawn less than fully opaque lets the lines behind it show: off by default.
+    pub see_through: Setting<bool>,
     /// A flat pattern view's body and turn; none for a view of the model.
     pub flat: Option<FlatOf>,
     /// A detail view's region of its parent, on the parent's plane: none for any other view.
@@ -1161,6 +1163,7 @@ impl Drawing {
             pose: or_default(&chain, |s| s.pose.clone(), Pose::Designed),
             overlays: or_default(&chain, |s| s.overlays.clone(), Arc::from([])),
             configuration: or_default(&chain, |s| s.configuration, ViewConfiguration::Active),
+            see_through: or_default(&chain, |s| s.see_through, false),
             flat,
             detail,
             border: matches!(chain.first().map(|view| &view.kind), Some(ViewKind::Detail { border: true, .. })),

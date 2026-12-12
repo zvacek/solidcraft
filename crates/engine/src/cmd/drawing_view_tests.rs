@@ -18,6 +18,7 @@ use crate::drawing_scene::tests::{
 };
 use crate::drawing_view::bend_dashes_mm;
 use crate::schema::tests::conforms;
+use std::collections::BTreeMap;
 
 const EPS: f64 = 1e-9;
 
@@ -4529,11 +4530,76 @@ fn drawn_lines(s: &Session, id: u64) -> (ShownSet, Extents, crate::drawing_view:
         hidden: true,
         reference_hidden: false,
         reference_hides_model: false,
+        see_through: view.see_through.value,
         tangent_edges: false,
         chord_mm: CHORD_MM,
     };
     let lines = crate::drawing_view::lines(s, &set, &frame, &request, &mut PreparedBodies::default(), "test").unwrap();
     (set.into_owned(), extents, lines)
+}
+
+/// A wall 60 x 10 x 40 mm with a block on each side of it, both inside its outline seen from the
+/// front, [`three_views_of`] them.
+fn blocks_by_a_wall() -> (Session, u64) {
+    let mut s = Session::default();
+    run(&mut s, "solid.box", json!({"length": 60, "width": 10, "height": 40, "body_name": "Wall"}));
+    run(&mut s, "solid.box", json!({"corner": [10, 20, 10], "length": 10, "width": 10, "height": 20, "body_name": "Near", "operation": "new"}));
+    run(&mut s, "solid.box", json!({"corner": [40, -20, 10], "length": 10, "width": 10, "height": 20, "body_name": "Far", "operation": "new"}));
+    let (s, [front, ..]) = three_views_of(s);
+    (s, front)
+}
+
+/// Per body of `set` by its name: how many pieces of its lines are visible, and how many hidden.
+fn pieces_by_body(set: &ShownSet, lines: &crate::drawing_view::Lines) -> BTreeMap<String, (usize, usize)> {
+    let mut by: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    for line in &lines.lines {
+        let name = set.bodies[line.shown].body.clone();
+        let count = by.entry(name).or_default();
+        for piece in &line.pieces {
+            match piece.visibility {
+                Visibility::Visible => count.0 += 1,
+                _ => count.1 += 1,
+            }
+        }
+    }
+    by
+}
+
+/// A body drawn less than fully opaque hides what is behind it, as any body does, until its view
+/// sees through such bodies: then the block behind the see-through wall draws its edges as visible
+/// lines, the block in front and the wall itself draw as they did, and an opaque wall still hides
+/// it. The setting is saved, reported and taken back like any other.
+#[test]
+fn a_see_through_view_draws_the_lines_behind_a_translucent_body() {
+    let (mut s, front) = blocks_by_a_wall();
+    let edit = |s: &mut Session, set: Value| run(s, "drawing.view.edit", json!({"view": ids::encode(front), "set": set}));
+    let count = |s: &Session| {
+        let (set, _, lines) = drawn_lines(s, front);
+        pieces_by_body(&set, &lines)
+    };
+    let opaque = count(&s);
+    // One block is behind the wall: none of its lines show.
+    let behind: Vec<&String> = opaque.iter().filter(|(_, (visible, _))| *visible == 0).map(|(name, _)| name).collect();
+    assert_eq!(behind.len(), 1, "{opaque:?}");
+    let behind = behind[0].clone();
+    assert_ne!(behind, "Wall");
+    // Seeing through changes nothing while the wall is opaque.
+    let changed = edit(&mut s, json!({"see_through": true}));
+    assert_eq!(changed["changed"], json!(["see_through"]), "{changed}");
+    let read = run(&mut s, "drawing.view.inspect", json!({"view": ids::encode(front)}));
+    assert_eq!(read["settings"]["see_through"]["value"], json!(true), "{read}");
+    assert_eq!(count(&s), opaque);
+    // A see-through wall shows the block behind it; the rest draws as it did.
+    run(&mut s, "appearance.assign", json!({"bodies": ["Wall"], "color": "#8080ff", "opacity": 0.4}));
+    let clear = count(&s);
+    // Its four sides at least, seen face on.
+    assert!(clear[&behind].0 >= 4, "{clear:?}");
+    for name in clear.keys().filter(|name| **name != behind) {
+        assert_eq!(clear[name], opaque[name], "{name}: {clear:?}");
+    }
+    // Off again, the wall hides it once more.
+    edit(&mut s, json!({"see_through": null}));
+    assert_eq!(count(&s), opaque);
 }
 
 /// Where `lines` has an upright straight piece at `visibility`: its x on paper, in hundredths of a mm.

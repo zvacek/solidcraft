@@ -64,6 +64,8 @@ pub(crate) struct Placement {
     pub joins: Vec<[u32; 2]>,
     /// A reference part: its lines merge apart from the model's, as both are drawn.
     pub reference: bool,
+    /// Seen through: it covers only the lines of the placements that are seen through too.
+    pub clear: bool,
 }
 #[derive(Clone)]
 pub(crate) struct Scene {
@@ -505,6 +507,7 @@ fn prepare_limited(
             tangent: p.tangent,
             joins: p.joins,
             reference: false,
+            clear: false,
         });
     }
     let bytes = budget.map_or_else(|| bytes.load(Ordering::Relaxed), |b| b.geometry);

@@ -278,6 +278,10 @@ pub struct ViewOverrides {
     /// The configuration of the design it draws: the active one when no view of its chain sets one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub configuration: Option<ViewConfiguration>,
+    /// Whether a body drawn less than fully opaque ([`crate::Document::model_body_opacity`]) lets the
+    /// lines behind it show, as its shaded picture does: off when no view of its chain sets it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub see_through: Option<bool>,
 }
 
 impl ViewOverrides {

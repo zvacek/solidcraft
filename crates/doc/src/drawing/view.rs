@@ -335,11 +335,15 @@ pub enum ViewKind {
         border: bool,
     },
     /// The flat pattern of sheet-metal body `body` of the design of `source` (#13030), turned `turn`.
+    /// With `bend_colours`, its bend lines are drawn by direction in [`BEND_UP_RGB`] and
+    /// [`BEND_DOWN_RGB`] (up solid, down dashed), with a bend line legend under the flat.
     Flat {
         #[serde(with = "crate::ids")]
         source: u64,
         body: String,
         turn: QuarterTurn,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        bend_colours: bool,
     },
 }
 
@@ -478,12 +482,19 @@ impl Beside {
 /// The longest body name a flat pattern view saves, in bytes.
 pub const MAX_BODY_BYTES: usize = 255;
 
-/// A flat pattern view's body and turn, as it draws ([`ResolvedView::flat`]).
+/// A flat pattern view's body and turn, as it draws ([`ResolvedView::flat`]), and whether it draws its
+/// bend lines in their direction's colour.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FlatOf {
     pub body: String,
     pub turn: QuarterTurn,
+    pub bend_colours: bool,
 }
+
+/// A bend line bent up on a flat pattern view with bend colours: red, drawn solid.
+pub const BEND_UP_RGB: [u8; 3] = [0xD0, 0x10, 0x10];
+/// A bend line bent down on a flat pattern view with bend colours: blue, drawn dashed.
+pub const BEND_DOWN_RGB: [u8; 3] = [0x10, 0x30, 0xD0];
 
 /// How far a flat pattern view turns its flat on paper, anticlockwise: a quarter turn at a time, so
 /// its points map exactly. Saved as its degrees, 0, 90, 180 or 270.
@@ -1108,7 +1119,9 @@ impl Drawing {
         let (source, mut basis, flat) = match chain.last().map(|end| &end.kind) {
             Some(ViewKind::Base { source, view: direction }) => (*source, direction.basis().map_err(|e| DocError::Invalid(e.to_string()))?, None),
             // A flat lies on its own plane, so the turn alone says which way it looks.
-            Some(ViewKind::Flat { source, body, turn }) => (*source, turn.basis(), Some(FlatOf { body: body.clone(), turn: *turn })),
+            Some(ViewKind::Flat { source, body, turn, bend_colours }) => {
+                (*source, turn.basis(), Some(FlatOf { body: body.clone(), turn: *turn, bend_colours: *bend_colours }))
+            }
             _ => return Err(DocError::Invalid(format!("view {} has no base view", ids::encode(id)))),
         };
         let mut cut = None;

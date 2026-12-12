@@ -5107,6 +5107,7 @@ fn bend_lines_are_long_dashes_with_one_and_two_dots_in_every_group() {
             closed: false,
             width_mm: d,
             pattern: Some(Dashes { lengths_mm: bend_dashes_mm(up, group), phase_mm: 0.0 }),
+            colour: None,
         });
         // Chain lines, so the page and the files colour them as centre lines (#18989).
         for item in &items {
@@ -5185,6 +5186,65 @@ fn bends_up_and_down_draw_in_two_line_types_and_end_on_the_outline() {
             }
         }
     }
+}
+
+/// With bend colours a bend up is drawn solid in red and a bend down dashed (a hidden line's dashes)
+/// in blue, each in its own colour whatever the sheet's, and a bend line legend under the flat names
+/// both: its title, then a sample of each line beside its words. Inspect reports the setting. Turned
+/// off, the flat draws its chain lines again, in no colour of their own, and no legend. Only a flat
+/// pattern view takes it.
+#[test]
+fn bend_colours_draw_up_red_and_solid_down_blue_and_dashed_with_a_legend() {
+    use crate::drawing_view::LEGEND_WORDS;
+    use solidcraft_doc::drawing::view::{BEND_DOWN_RGB, BEND_UP_RGB};
+    use solidcraft_geom::paper::Item;
+    let mut s = sheet_plate();
+    with_the_model(&mut s, |s| {
+        run(s, "sheet.flange", json!({"edges": [[50, 60, 2]], "height": 20, "flip": true}));
+    });
+    let (id, view) = flat_view(&mut s, json!({"sheet": "Sheet 1", "scale": "1:1", "bend_colours": true}));
+    let items = |s: &Session| {
+        let d = s.drawing("test").unwrap();
+        let built = crate::drawing_scene::build(s, d, d.view(id).unwrap().sheet).unwrap();
+        built.scene.groups.iter().filter(|g| g.object == id).flat_map(|g| g.items.clone()).collect::<Vec<_>>()
+    };
+    let in_colour = |items: &[Item], rgb: [u8; 3]| {
+        items.iter().filter(|item| matches!(item, Item::Stroke { colour: Some(c), .. } if *c == rgb)).cloned().collect::<Vec<_>>()
+    };
+    let words =
+        |items: &[Item]| items.iter().filter_map(|item| if let Item::Text(run) = item { Some(run.text.clone()) } else { None }).collect::<String>();
+    let all = items(&s);
+    let (up, down) = (in_colour(&all, BEND_UP_RGB), in_colour(&all, BEND_DOWN_RGB));
+    // The bend line and the legend's sample, each.
+    assert_eq!((up.len(), down.len()), (2, 2), "{all:?}");
+    assert!(up.iter().all(|item| matches!(item, Item::Stroke { pattern: None, .. })), "{up:?}");
+    let hidden = LineKind::Hidden.dashes_mm(LineGroup::DEFAULT).unwrap().to_vec();
+    assert!(down.iter().all(|item| matches!(item, Item::Stroke { pattern: Some(d), .. } if d.lengths_mm == hidden)), "{down:?}");
+    let written = words(&all);
+    for word in LEGEND_WORDS {
+        assert!(written.contains(word), "{word} in {written}");
+    }
+    // The legend lies under the flat, below its boundary.
+    let bottom = view["boundary_mm"]["min"][1].as_f64().unwrap();
+    let samples = up.iter().chain(&down).filter_map(|item| if let Item::Stroke { path, .. } = item { Some(path[0].start().y) } else { None });
+    assert_eq!(samples.filter(|y| *y < bottom).count(), 2);
+    assert_eq!(inspect_view(&mut s, id)["bend_colours"], json!(true));
+
+    let edited = edit_view(&mut s, id, json!({"bend_colours": false}));
+    assert_eq!(edited["changed"], json!(["bend_colours"]));
+    assert_eq!(inspect_view(&mut s, id)["bend_colours"], json!(false));
+    let all = items(&s);
+    assert!(all.iter().all(|item| !matches!(item, Item::Stroke { colour: Some(_), .. })), "{all:?}");
+    assert!(words(&all).is_empty(), "no legend");
+    let (strokes, _) = flat_strokes(&s, id);
+    let group = LineGroup::DEFAULT;
+    for up in [true, false] {
+        assert_eq!(strokes.iter().filter(|(_, d)| *d == Some(bend_dashes_mm(up, group))).count(), 1, "{strokes:?}");
+    }
+
+    let (mut s, [front, _, _]) = three_views();
+    let message = edit_refused(&mut s, front, json!({"bend_colours": true}));
+    assert!(message.contains("only a flat pattern view has bend colours"), "{message}");
 }
 
 /// What `drawing.view.projection_for` can't read is refused, and nothing changes: an offset

@@ -1292,15 +1292,21 @@ struct GroupMarks {
     marks: Vec<Mark>,
     /// What each mark draws, by index, for its colour (#18989).
     roles: Vec<LineRole>,
+    /// Each mark's own colour, by index, where its line has one (a flat pattern's bend lines).
+    own: Vec<Option<[u8; 3]>>,
     /// Reused marks still take the same share of the sheet's point budget.
     points: usize,
 }
 
 impl GroupMarks {
-    /// Each mark with its colour of `colours` (ink, hidden, centre, line, text), by its role (#18989).
+    /// Each mark with its colour of `colours` (ink, hidden, centre, line, text), by its role (#18989),
+    /// or its line's own colour.
     fn inked(&self, colours: [Color32; 5]) -> impl Iterator<Item = (&Mark, Color32)> {
         let [base, hidden, centre, line, text] = colours;
-        let ink = move |index: usize| self.roles.get(index).map_or(base, |role| role.colour(base, [hidden, centre, line, text]));
+        let ink = move |index: usize| match self.own.get(index).copied().flatten() {
+            Some([r, g, b]) => Color32::from_rgb(r, g, b),
+            None => self.roles.get(index).map_or(base, |role| role.colour(base, [hidden, centre, line, text])),
+        };
         self.marks.iter().enumerate().map(move |(index, mark)| (mark, ink(index)))
     }
 }
@@ -1859,14 +1865,15 @@ fn mark_group(
     let before = *budget;
     let mut marks = Vec::new();
     let mut roles = Vec::new();
+    let mut own = Vec::new();
     // A detail view's callout on its parent is the one label group that strokes an outline.
     let callout = group.kind == ObjectKind::ViewLabel && group.items.iter().any(|item| matches!(item, Item::Stroke { .. }));
     if !detail && group.kind == ObjectKind::Fill {
-        return Ok(GroupMarks { owner: group.object, kind: group.kind, callout, marks, roles: Vec::new(), points: 0 });
+        return Ok(GroupMarks { owner: group.object, kind: group.kind, callout, marks, roles: Vec::new(), own: Vec::new(), points: 0 });
     }
     for item in &group.items {
         match item {
-            Item::Stroke { path, closed, width_mm, pattern } => {
+            Item::Stroke { path, closed, width_mm, pattern, .. } => {
                 let points = flatten(path, tol, budget)?;
                 match pattern {
                     Some(dashes) => {
@@ -1909,8 +1916,9 @@ fn mark_group(
             }
         }
         roles.resize(marks.len(), line_role(group.kind, item.into()));
+        own.resize(marks.len(), if let Item::Stroke { colour, .. } = item { *colour } else { None });
     }
-    Ok(GroupMarks { owner: group.object, kind: group.kind, callout, marks, roles, points: before - *budget })
+    Ok(GroupMarks { owner: group.object, kind: group.kind, callout, marks, roles, own, points: before - *budget })
 }
 
 fn bounds_of(points: &[Vec2]) -> Aabb2 {

@@ -371,7 +371,13 @@ pub(super) fn bolt_circle_group(id: u64, centre: Vec2, radius: f64, line_group: 
     if centre.is_finite() && radius.is_finite() && radius > 0.0 {
         for start in [0.0, PI] {
             let arc = solidcraft_kernel::api::record::Seg2::Arc { center: centre, radius, start, sweep: PI };
-            items.push(Item::Stroke { path: vec![arc], closed: false, width_mm: d, pattern: Some(chain(radius * PI, line_group, iso)) });
+            items.push(Item::Stroke {
+                path: vec![arc],
+                closed: false,
+                width_mm: d,
+                pattern: Some(chain(radius * PI, line_group, iso)),
+                colour: None,
+            });
         }
     }
     Group { object: id, kind: ObjectKind::CentreMark, items }
@@ -381,7 +387,7 @@ fn stroke(line: cad_values::Seg2, line_group: LineGroup, iso: bool) -> Item {
     let (a, b) = (line.start(), line.end());
     let length = solidcraft_feature_drawing::ops::paper_gaps::straight_length([a.x, a.y], [b.x, b.y]);
     let d = LineKind::Centre.width_mm(line_group);
-    Item::Stroke { path: vec![line], closed: false, width_mm: d, pattern: Some(chain(length, line_group, iso)) }
+    Item::Stroke { path: vec![line], closed: false, width_mm: d, pattern: Some(chain(length, line_group, iso)), colour: None }
 }
 
 /// The chain line's dashes, with a long dash centred on the path's midpoint.
@@ -404,14 +410,14 @@ pub(super) fn cut_gaps(mut group: Group, gaps: &mut drawing_centre_mark::GapCutt
     let mut items = Vec::new();
     for item in group.items {
         match item {
-            Item::Stroke { path, closed: false, width_mm, pattern: Some(pattern) } if path.len() == 1 => {
+            Item::Stroke { path, closed: false, width_mm, pattern: Some(pattern), .. } if path.len() == 1 => {
                 let pieces = match path.first().copied() {
                     Some(solidcraft_kernel::api::record::Seg2::Line { a, b }) => gaps.cut(a, b).map_err(|e| e.to_string())?,
                     Some(solidcraft_kernel::api::record::Seg2::Arc { center, radius, start, sweep }) => {
                         gaps.cut_arc(center, radius, start, sweep).map_err(|e| e.to_string())?
                     }
                     _ => {
-                        items.push(Item::Stroke { path, closed: false, width_mm, pattern: Some(pattern) });
+                        items.push(Item::Stroke { path, closed: false, width_mm, pattern: Some(pattern), colour: None });
                         continue;
                     }
                 };
@@ -422,6 +428,7 @@ pub(super) fn cut_gaps(mut group: Group, gaps: &mut drawing_centre_mark::GapCutt
                         closed: false,
                         width_mm,
                         pattern: Some(Dashes { lengths_mm: pattern.lengths_mm.clone(), phase_mm: (pattern.phase_mm + from).rem_euclid(period) }),
+                        colour: None,
                     });
                 }
             }

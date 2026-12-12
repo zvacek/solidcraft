@@ -1096,7 +1096,7 @@ fn stop_at_base(line: &mut Vec<Vec2>, tip: Vec2, dir: Vec2) {
 fn stroke(line: &[Vec2], width_mm: f64) -> Option<Item> {
     let pieces = line.iter().zip(line.iter().skip(1)).filter(|(a, b)| a != b);
     let path: Vec<Seg2> = pieces.map(|(a, b)| Seg2::Line { a: *a, b: *b }).collect();
-    (!path.is_empty()).then_some(Item::Stroke { path, closed: false, width_mm, pattern: None })
+    (!path.is_empty()).then_some(Item::Stroke { path, closed: false, width_mm, pattern: None, colour: None })
 }
 
 #[cfg(test)]

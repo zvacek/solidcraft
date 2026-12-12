@@ -35,7 +35,7 @@ pub fn datum_triangle(at: Vec2, from: Vec2, size_mm: f64, width_mm: f64) -> Opti
     let apex = at + along * size_mm;
     // Anticlockwise, as every filled region on paper is.
     let triangle = Item::Fill { region: Region2 { outer: Loop2::polygon(&[at - across, apex, at + across]), holes: Vec::new() } };
-    Some(vec![triangle, Item::Stroke { path: vec![Seg2::Line { a: apex, b: from }], closed: false, width_mm, pattern: None }])
+    Some(vec![triangle, Item::Stroke { path: vec![Seg2::Line { a: apex, b: from }], closed: false, width_mm, pattern: None, colour: None }])
 }
 
 #[cfg(test)]

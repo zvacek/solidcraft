@@ -1620,7 +1620,7 @@ fn draw(
             // With its border, it draws its window's outline round itself, thin, as its parent draws it.
             if let Some(window) = window.filter(|_| view.border) {
                 let width_mm = LineKind::Thin.width_mm(view.line_group.value);
-                group.items.push(Item::Stroke { path: window.path(), closed: true, width_mm, pattern: None });
+                group.items.push(Item::Stroke { path: window.path(), closed: true, width_mm, pattern: None, colour: None });
                 drew.push(None);
             }
             let mut unbroken = None;
@@ -1708,9 +1708,13 @@ fn simplify_view_group(group: &Group, chord_mm: f64) -> Group {
         .items
         .iter()
         .map(|item| match item {
-            Item::Stroke { path, closed, width_mm, pattern } => {
-                Item::Stroke { path: simplify_stroke_path(path, chord_mm), closed: *closed, width_mm: *width_mm, pattern: pattern.clone() }
-            }
+            Item::Stroke { path, closed, width_mm, pattern, colour } => Item::Stroke {
+                path: simplify_stroke_path(path, chord_mm),
+                closed: *closed,
+                width_mm: *width_mm,
+                pattern: pattern.clone(),
+                colour: *colour,
+            },
             other => other.clone(),
         })
         .collect();
@@ -1796,7 +1800,7 @@ fn wall_outlines(
             .map(|(plane, edge)| {
                 let project = |p| frame.basis().to_local(plane.to_world(p));
                 let seg = frame.seg_to_paper(&edge.mapped(project, ArcMap::rigid(project)));
-                Item::Stroke { path: vec![seg], closed: false, width_mm: visible_width, pattern: None }
+                Item::Stroke { path: vec![seg], closed: false, width_mm: visible_width, pattern: None, colour: None }
             })
             .collect());
     }
@@ -1830,7 +1834,7 @@ fn wall_outlines(
                 })
                 .collect();
             let pattern = kind.dashes_mm(group).map(|d| Dashes { lengths_mm: d.to_vec(), phase_mm: 0.0 });
-            Item::Stroke { path, closed: false, width_mm: kind.width_mm(group), pattern }
+            Item::Stroke { path, closed: false, width_mm: kind.width_mm(group), pattern, colour: None }
         })
         .collect())
 }
@@ -1872,7 +1876,7 @@ fn cut_to_breaks(
     let mut left = view_break::MAX_CUT_WORK;
     let mut kept_segments = 0usize;
     for (at, item) in group.items.iter().enumerate() {
-        let Item::Stroke { path, closed, width_mm, pattern } = item else {
+        let Item::Stroke { path, closed, width_mm, pattern, colour } = item else {
             return Err("not supported yet: a broken view must contain only strokes".into());
         };
         let cut = view_break::stroke(frame, map, path, chord_mm, &mut left).map_err(|e| e.to_string())?;
@@ -1888,7 +1892,7 @@ fn cut_to_breaks(
             if kept_segments > MAX_RECORDS {
                 return Err(format!("a broken view has more than {MAX_RECORDS} retained segments"));
             }
-            items.push(Item::Stroke { path: run, closed, width_mm: *width_mm, pattern: pattern.clone() });
+            items.push(Item::Stroke { path: run, closed, width_mm: *width_mm, pattern: pattern.clone(), colour: *colour });
             owners.push(drew.get(at).copied().flatten());
         }
     }
@@ -1896,7 +1900,13 @@ fn cut_to_breaks(
         return Err("the breaks remove the whole view".into());
     }
     for marker in view_break::cut_end_markers(frame, map, &retained, &cut_points).map_err(|e| e.to_string())? {
-        items.push(Item::Stroke { path: view_break::zigzag(marker), closed: false, width_mm: LineKind::Visible.width_mm(line_group), pattern: None });
+        items.push(Item::Stroke {
+            path: view_break::zigzag(marker),
+            closed: false,
+            width_mm: LineKind::Visible.width_mm(line_group),
+            pattern: None,
+            colour: None,
+        });
         owners.push(None);
     }
     Ok((Group { object: group.object, kind: group.kind, items }, owners))
@@ -1954,7 +1964,8 @@ pub fn validate_broken_view(s: &Session, candidate: &Drawing, id: u64) -> Result
 fn hatch_items(hatched: &[crate::drawing_view::BodyHatch], group: LineGroup) -> Vec<Item> {
     let width_mm = LineKind::Thin.width_mm(group);
     let fills = hatched.iter().filter(|h| h.filled).flat_map(|h| h.regions.iter().cloned().map(|region| Item::Fill { region }));
-    let strokes = hatched.iter().flat_map(|h| &h.strokes).map(|seg| Item::Stroke { path: vec![*seg], closed: false, width_mm, pattern: None });
+    let strokes =
+        hatched.iter().flat_map(|h| &h.strokes).map(|seg| Item::Stroke { path: vec![*seg], closed: false, width_mm, pattern: None, colour: None });
     fills.chain(strokes).collect()
 }
 
@@ -1989,14 +2000,20 @@ fn draw_flat(s: &Session, id: u64, view: &DrawnView, of: &FlatOf) -> Drawn {
         Ok(frame) => frame,
         Err(e) => return none(Status::Failed(reason(e))),
     };
-    let mut group = crate::drawing_view::flat_group(&flat, &frame, id, view.line_group.value);
-    // Its bend notes, written along their bend lines as the flat DXF writes them.
+    let mut group = crate::drawing_view::flat_group(&flat, &frame, id, view.line_group.value, of.bend_colours);
+    // Its bend notes, written along their bend lines as the flat DXF writes them, and with bend
+    // colours the legend under it.
     let mut fonts = Vec::new();
     if let Some(noted) = &view.bend_notes {
         let lettering = PaperFonts::new(&noted.font, &noted.language, true);
         let (items, used) = crate::drawing_view::bend_note_items(&flat, &frame, &noted.notes, &lettering);
         group.items.extend(items);
         fonts = used;
+        if of.bend_colours {
+            let (items, used) = crate::drawing_view::bend_legend_items(&flat, &frame, view.line_group.value, &lettering);
+            group.items.extend(items);
+            fonts.extend(used);
+        }
     }
     if group.records() > MAX_RECORDS {
         return none(Status::Failed(format!("its lines are more than a paper scene's {MAX_RECORDS} records: choose a smaller scale")));
@@ -2463,7 +2480,7 @@ fn cutting_line_strokes(points: &[Vec2], group: LineGroup) -> Vec<Item> {
     let length: f64 = segs.iter().map(Seg2::length).sum();
     let thin = LineKind::Thin.width_mm(group);
     let pattern = Some(crate::drawing_view::chain_line(1, group, length));
-    let mut items = vec![Item::Stroke { path: segs.clone(), closed: false, width_mm: thin, pattern }];
+    let mut items = vec![Item::Stroke { path: segs.clone(), closed: false, width_mm: thin, pattern, colour: None }];
     // The long dash of the chain above: 24 widths of the narrow line.
     let long = 24.0 * thin;
     let wide = LineKind::Visible.width_mm(group);
@@ -2474,7 +2491,7 @@ fn cutting_line_strokes(points: &[Vec2], group: LineGroup) -> Vec<Item> {
         let t = if size > 0.0 { (along / size).min(0.5) } else { 0.0 };
         from + d * t
     };
-    let piece = |path: Vec<Seg2>| Item::Stroke { path, closed: false, width_mm: wide, pattern: None };
+    let piece = |path: Vec<Seg2>| Item::Stroke { path, closed: false, width_mm: wide, pattern: None, colour: None };
     let n = points.len();
     if n < 2 {
         return items;
@@ -2860,7 +2877,7 @@ impl Assembly {
         let Ok(detail) = solidcraft_geom::drawing_detail::Detail::new(&frame, mark.boundary, mark.scale, Vec2::ZERO) else { return };
         let Ok(anchor) = detail.label_anchor(MARK_DIRECTION, MARK_GAP_MM) else { return };
         let width_mm = LineKind::Thin.width_mm(mark.line_group);
-        let mut items = vec![Item::Stroke { path: detail.outline(), closed: true, width_mm, pattern: None }];
+        let mut items = vec![Item::Stroke { path: detail.outline(), closed: true, width_mm, pattern: None, colour: None }];
         // The letter's middle a half its size further out, so its nearest corner meets the gap.
         let out = Vec2::from_angle(MARK_DIRECTION);
         items.extend(moved(&mark.letter, anchor + Vec2::new(out.x * mark.half.x, out.y * mark.half.y)).items);
@@ -3290,9 +3307,9 @@ pub(crate) fn moved(group: &Group, by: Vec2) -> Group {
     let ring = |l: &Loop2| Loop2 { segs: shifted(&l.segs, by) };
     let items = group.items.iter().filter_map(|item| {
         Some(match item {
-            Item::Stroke { path, closed, width_mm, pattern } => {
+            Item::Stroke { path, closed, width_mm, pattern, colour } => {
                 let (path, closed) = moved_path(path, *closed, by)?;
-                Item::Stroke { path, closed, width_mm: *width_mm, pattern: pattern.clone() }
+                Item::Stroke { path, closed, width_mm: *width_mm, pattern: pattern.clone(), colour: *colour }
             }
             Item::Fill { region } => Item::Fill { region: Region2 { outer: ring(&region.outer), holes: region.holes.iter().map(ring).collect() } },
             Item::Text(run) => Item::Text(TextRun { origin: run.origin + by, ..run.clone() }),

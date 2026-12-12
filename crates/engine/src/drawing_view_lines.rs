@@ -430,7 +430,7 @@ fn omit_short_stroke(raw: &[Seg2], path: &[Seg2]) -> bool {
 
 /// `lengths_mm` started where a line `length_mm` long has its first, long dash at its middle. A
 /// length that isn't a finite number of 0 or more is taken as a line with no length.
-fn centred(lengths_mm: Vec<f64>, length_mm: f64) -> Dashes {
+pub(super) fn centred(lengths_mm: Vec<f64>, length_mm: f64) -> Dashes {
     let period: f64 = lengths_mm.iter().sum();
     let long = lengths_mm.first().copied().unwrap_or_default();
     let length = if length_mm.is_finite() { length_mm.max(0.0) } else { 0.0 };
@@ -458,7 +458,7 @@ fn stroke(piece: &Piece, width_mm: f64, dashes: Option<Vec<f64>>) -> Option<Item
     // One straight line never closes on itself, however short.
     let closed = ends_meet && !matches!(path.as_slice(), [Seg2::Line { .. }]);
     let pattern = dashes.map(|lengths_mm| Dashes { lengths_mm, phase_mm: 0.0 });
-    (!path.is_empty()).then_some(Item::Stroke { path, closed, width_mm, pattern })
+    (!path.is_empty()).then_some(Item::Stroke { path, closed, width_mm, pattern, colour: None })
 }
 
 /// `seg`, or nothing where it has no length to draw: a line whose ends are one point. An arc too
@@ -833,7 +833,7 @@ mod tests {
             .items
             .iter()
             .filter_map(|i| match i {
-                Item::Stroke { path, closed, width_mm, pattern } => Some((path.len(), *closed, *width_mm, pattern.as_ref())),
+                Item::Stroke { path, closed, width_mm, pattern, .. } => Some((path.len(), *closed, *width_mm, pattern.as_ref())),
                 Item::Fill { .. } | Item::Text(_) | Item::Picture(_) => None,
             })
             .collect();
@@ -1203,7 +1203,7 @@ mod tests {
                     let off = ((dashes.phase_mm + drawn / 2.0).rem_euclid(period) - long / 2.0).abs();
                     assert!(off.min(period - off) < 1e-9, "{case}");
                     let path = vec![Seg2::Line { a: Vec2::ZERO, b: Vec2::new(100.0, 0.0) }];
-                    let stroke = Item::Stroke { path, closed: false, width_mm: LineKind::Thin.width_mm(group), pattern: Some(dashes) };
+                    let stroke = Item::Stroke { path, closed: false, width_mm: LineKind::Thin.width_mm(group), pattern: Some(dashes), colour: None };
                     let group = Group { object: 1, kind: ObjectKind::View, items: vec![stroke] };
                     solidcraft_geom::paper::Scene::new(Vec2::new(420.0, 297.0), vec![group]).validate().unwrap_or_else(|e| panic!("{case}: {e}"));
                 }

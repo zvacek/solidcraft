@@ -16,7 +16,7 @@ fn scene(size: Vec2, items: Vec<Item>) -> Scene {
 }
 
 fn stroke(path: Vec<Seg2>, closed: bool, width_mm: f64, pattern: Option<Dashes>) -> Item {
-    Item::Stroke { path, closed, width_mm, pattern }
+    Item::Stroke { path, closed, width_mm, pattern, colour: None }
 }
 
 fn pdf(scene: &Scene, options: &PdfOptions) -> Vec<u8> {
@@ -1392,4 +1392,22 @@ fn a_font_that_may_not_be_embedded_keeps_outlines_and_hides_its_text() {
         assert_eq!(procs, 3, "empty glyphs only");
         assert!(!text(&bytes).contains(" 700 d1") && !text(&bytes).contains(" c\n"), "none of the face's outline is in a font");
     }
+}
+
+/// A line in its own colour (a flat pattern view's bend line) is stroked in it on the one-ink page,
+/// and the next line goes back to black.
+#[test]
+fn a_line_in_its_own_colour_keeps_it_in_one_ink() {
+    let own = |colour| Item::Stroke {
+        path: vec![Seg2::Line { a: p(10.0, 10.0), b: p(100.0, 10.0) }],
+        closed: false,
+        width_mm: 0.35,
+        pattern: None,
+        colour,
+    };
+    let page = scene(p(210.0, 297.0), vec![own(Some([255, 0, 0])), own(None)]);
+    let grid = page.prepare().unwrap().on_grid(grid().unwrap()).unwrap();
+    let content = super::content_with_limit_and_layers(&grid.groups, None, MAX_DRAWING_BYTES).unwrap();
+    let red = content.find("1 0 0 RG\n").unwrap_or_else(|| panic!("{content}"));
+    assert!(content[red..].contains("0 0 0 RG\n"), "{content}");
 }

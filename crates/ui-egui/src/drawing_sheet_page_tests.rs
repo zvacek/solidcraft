@@ -418,7 +418,13 @@ fn public_drawing_open_effect_keeps_the_legacy_sheet_view_preference() {
 
 #[test]
 fn narrow_sheet_detail_keeps_view_outlines_but_omits_hatch_groups() {
-    let stroke = Item::Stroke { path: vec![Seg2::Line { a: Vec2::ZERO, b: Vec2::new(20.0, 10.0) }], closed: false, width_mm: 0.25, pattern: None };
+    let stroke = Item::Stroke {
+        path: vec![Seg2::Line { a: Vec2::ZERO, b: Vec2::new(20.0, 10.0) }],
+        closed: false,
+        width_mm: 0.25,
+        pattern: None,
+        colour: None,
+    };
     let scene = Scene {
         size_mm: Vec2::new(100.0, 100.0),
         fonts: Vec::new(),
@@ -3399,6 +3405,7 @@ fn each_kind_of_line_is_painted_in_its_colour() {
         closed: false,
         width_mm: 0.5,
         pattern: lengths_mm.map(|lengths_mm| Dashes { lengths_mm, phase_mm: 0.0 }),
+        colour: None,
     };
     let head = Loop2::polygon(&[Vec2::new(10.0, 20.0), Vec2::new(12.0, 21.0), Vec2::new(12.0, 19.0)]);
     let groups = vec![
@@ -3455,19 +3462,26 @@ fn square(at: Vec2, side: f64) -> Loop2 {
 /// at their lengths, the arc within the tolerance, the fill's triangles its area.
 #[test]
 fn marks_draw_each_item_of_the_scene() {
-    let line =
-        Item::Stroke { path: vec![Seg2::Line { a: Vec2::new(0.0, 0.0), b: Vec2::new(10.0, 0.0) }], closed: false, width_mm: 0.5, pattern: None };
+    let line = Item::Stroke {
+        path: vec![Seg2::Line { a: Vec2::new(0.0, 0.0), b: Vec2::new(10.0, 0.0) }],
+        closed: false,
+        width_mm: 0.5,
+        pattern: None,
+        colour: None,
+    };
     let dashed = Item::Stroke {
         path: vec![Seg2::Line { a: Vec2::new(0.0, 10.0), b: Vec2::new(30.0, 10.0) }],
         closed: false,
         width_mm: 0.35,
         pattern: Some(Dashes { lengths_mm: vec![5.0, 5.0], phase_mm: 0.0 }),
+        colour: None,
     };
     let arc = Item::Stroke {
         path: vec![Seg2::Arc { center: Vec2::new(50.0, 50.0), radius: 20.0, start: 0.0, sweep: std::f64::consts::PI }],
         closed: false,
         width_mm: 0.5,
         pattern: None,
+        colour: None,
     };
     let fill =
         Item::Fill { region: Region2 { outer: square(Vec2::new(60.0, 0.0), 10.0), holes: vec![square(Vec2::new(62.0, 2.0), 2.0).reversed()] } };
@@ -3509,7 +3523,7 @@ fn a_closed_line_that_turns_back_stays_within_its_miter_limit() {
     let sliver: Vec<Vec2> =
         (0..16).map(|i| f64::from(i) * std::f64::consts::TAU / 16.0).map(|t| Vec2::new(40.0 * t.det_cos(), 0.002 * t.det_sin())).collect();
     let ring = Loop2::polygon(&sliver);
-    let stroke = Item::Stroke { path: ring.segs.clone(), closed: true, width_mm: 0.5, pattern: None };
+    let stroke = Item::Stroke { path: ring.segs.clone(), closed: true, width_mm: 0.5, pattern: None, colour: None };
     let fill = Item::Fill { region: Region2 { outer: ring, holes: vec![] } };
     let scene = Scene {
         size_mm: Vec2::new(100.0, 100.0),
@@ -3539,7 +3553,7 @@ fn a_closed_line_that_turns_back_stays_within_its_miter_limit() {
 #[test]
 fn a_sheets_lines_are_tessellated_once_until_it_moves() {
     let ring = Loop2::polygon(&[Vec2::new(0.0, 0.0), Vec2::new(30.0, 0.0), Vec2::new(30.0, 20.0), Vec2::new(0.0, 20.0)]);
-    let stroke = Item::Stroke { path: ring.segs.clone(), closed: true, width_mm: 0.5, pattern: None };
+    let stroke = Item::Stroke { path: ring.segs.clone(), closed: true, width_mm: 0.5, pattern: None, colour: None };
     let fill = Item::Fill { region: Region2 { outer: ring, holes: vec![] } };
     let scene = Scene {
         size_mm: Vec2::new(100.0, 100.0),
@@ -3593,6 +3607,7 @@ fn a_chain_line_keeps_its_dots_under_round_caps() {
         closed: false,
         width_mm: 0.5,
         pattern: Some(Dashes { lengths_mm: vec![12.0, 1.5, 0.5, 1.5], phase_mm: 0.0 }),
+        colour: None,
     };
     let scene = Scene {
         size_mm: Vec2::new(100.0, 100.0),
@@ -3617,6 +3632,7 @@ fn a_dotted_line_starts_on_its_dot() {
         closed: false,
         width_mm: 0.5,
         pattern: Some(Dashes { lengths_mm: vec![0.5, 1.5], phase_mm: 0.25 }),
+        colour: None,
     };
     let scene = Scene {
         size_mm: Vec2::new(100.0, 100.0),
@@ -4409,13 +4425,19 @@ fn paths(shapes: &[egui::epaint::ClippedShape]) -> Vec<Vec<Pos2>> {
 /// view for a hover still draws it (#20981).
 #[test]
 fn a_drags_preview_leaves_a_details_callout_where_it_is() {
-    let line =
-        Item::Stroke { path: vec![Seg2::Line { a: Vec2::new(0.0, 0.0), b: Vec2::new(10.0, 0.0) }], closed: false, width_mm: 0.35, pattern: None };
+    let line = Item::Stroke {
+        path: vec![Seg2::Line { a: Vec2::new(0.0, 0.0), b: Vec2::new(10.0, 0.0) }],
+        closed: false,
+        width_mm: 0.35,
+        pattern: None,
+        colour: None,
+    };
     let ring = Item::Stroke {
         path: vec![Seg2::Arc { center: Vec2::new(50.0, 50.0), radius: 5.0, start: 0.0, sweep: std::f64::consts::TAU }],
         closed: true,
         width_mm: 0.18,
         pattern: None,
+        colour: None,
     };
     let groups =
         vec![Group { object: 2, kind: ObjectKind::View, items: vec![line] }, Group { object: 2, kind: ObjectKind::ViewLabel, items: vec![ring] }];
@@ -4456,8 +4478,13 @@ fn rects(shapes: &[egui::epaint::ClippedShape]) -> Vec<Rect> {
 /// view that drew nothing has, counts as having no marks: its group alone doesn't hide its box.
 #[test]
 fn a_lit_object_with_no_marks_shows_its_box() {
-    let line =
-        Item::Stroke { path: vec![Seg2::Line { a: Vec2::new(0.0, 0.0), b: Vec2::new(10.0, 0.0) }], closed: false, width_mm: 0.35, pattern: None };
+    let line = Item::Stroke {
+        path: vec![Seg2::Line { a: Vec2::new(0.0, 0.0), b: Vec2::new(10.0, 0.0) }],
+        closed: false,
+        width_mm: 0.35,
+        pattern: None,
+        colour: None,
+    };
     let groups = vec![Group { object: 2, kind: ObjectKind::View, items: vec![line] }, Group { object: 5, kind: ObjectKind::View, items: Vec::new() }];
     let scene = Scene { size_mm: Vec2::new(100.0, 100.0), groups, fonts: Vec::new(), clips: Vec::new() };
     let marks = Marks::of(&scene, 1, 0.01);

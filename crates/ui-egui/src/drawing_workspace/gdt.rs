@@ -460,9 +460,13 @@ fn preview(draft: &Draft, standard: Standard, corner: Vec2) -> Option<Group> {
         .items
         .iter()
         .map(|item| match item {
-            Item::Stroke { path, closed, width_mm, pattern } => {
-                Item::Stroke { path: path.iter().map(moved).collect(), closed: *closed, width_mm: *width_mm, pattern: pattern.clone() }
-            }
+            Item::Stroke { path, closed, width_mm, pattern, colour } => Item::Stroke {
+                path: path.iter().map(moved).collect(),
+                closed: *closed,
+                width_mm: *width_mm,
+                pattern: pattern.clone(),
+                colour: *colour,
+            },
             Item::Fill { region } => {
                 let mut region = region.clone();
                 region.outer.segs = region.outer.segs.iter().map(moved).collect();

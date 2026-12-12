@@ -381,7 +381,7 @@ Changes a default: no (off unless a flat pattern view sets it)
 - `dual-dimensions` vs upstream's per-dimension `length_format` and drawing `text_height`: `dimension.rs` now passes `d.length_format.unwrap_or(drawing.length_format)` and the alternate length; `drawing.set`'s help keeps upstream's `text_height?` and adds the alternate-unit text; both new tests kept in `drawing_dimension_tests.rs`. (Branch itself not rebased this run; it will conflict the same way next time. Next run: rebase `andrews/dual-dimensions` onto upstream main with this resolution.)
 - `see-through-views` and `bend-direction-colours`: help-text lines only (upstream reworded `position_mm?`).
 - `hardware-sheet`: upstream's `Note` gained `wrap_mm`; branch **rebased onto upstream 3c7e5fd00a and fixed** (`wrap_mm: None`), force-pushed (eab4a6a33a), merged again.
-`cargo check -p solidcraft-doc -p solidcraft-engine -p solidcraft-ui-egui --lib`: OK, no warnings. Pushed `andrews/main` (bc83d60c29).
+`cargo check -p solidcraft-doc -p solidcraft-engine -p solidcraft-ui-egui --lib`: OK, no warnings. `cargo test -p solidcraft-doc --lib -- drawing::dimension drawing::alternate drawing::view` on it: **118 passed**. Pushed `andrews/main` (bc83d60c29).
 
 **Next run:** every numbered item is done, skipped or deferred. Follow-ups, one per run: (1) rebase `andrews/dual-dimensions` onto upstream main (conflict above); (2) item 2's "Bend colours" panel tick; (3) item 3's Drawing settings panel row for the second unit; (4) item 3's tolerances in the second unit; (5) item 6's live labels.
 

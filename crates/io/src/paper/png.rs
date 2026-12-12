@@ -126,7 +126,7 @@ fn write(scene: &Prepared, options: PngOptions, lines: Lines, pictures: &dyn Pic
     for group in &on.groups {
         for item in &group.items {
             let made = match item {
-                GridItem::Stroke { width, path, dashes } => {
+                GridItem::Stroke { width, path, dashes, .. } => {
                     let mut builder = PathBuilder::new();
                     sheet.trace(&mut builder, path)?;
                     let Some(mut line) = builder.finish() else { continue };
@@ -153,6 +153,11 @@ fn write(scene: &Prepared, options: PngOptions, lines: Lines, pictures: &dyn Pic
                 GridItem::Picture { picture, clip, visible } => grid.window(*visible).map(|window| Shape::Picture(*picture, window, *clip)),
             };
             let tint = tints.map_or(ink, |tints| line_role(group.kind, item.into()).colour(ink, tints));
+            // A line in its own colour keeps it on white paper in colour, in one ink or by kinds.
+            let tint = match item {
+                GridItem::Stroke { colour: Some(own), .. } if matches!(colour, PngColour::Rgb | PngColour::Transparent) => solid(*own),
+                _ => tint,
+            };
             shapes.extend(made.map(|shape| (shape, tint)));
         }
     }

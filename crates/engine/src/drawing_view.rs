@@ -56,7 +56,7 @@ pub use threads::ThreadLine;
 #[path = "drawing_view_flat.rs"]
 mod flat;
 
-pub use flat::{Flat, bend_dashes_mm, bend_note_items, flat, flat_from, flat_group};
+pub use flat::{Flat, LEGEND_LINE_MM, LEGEND_WORDS, bend_dashes_mm, bend_legend_items, bend_note_items, flat, flat_from, flat_group};
 
 /// The paper millimetres each way of a view's boundary when there's nothing to measure, round its
 /// centre, so it can still be picked, moved and deleted.
@@ -363,7 +363,7 @@ pub struct DrawnView {
     pub view: ResolvedView,
     pub design: Option<Arc<DesignHidden>>,
     /// A flat pattern view's bend notes, with the drawing's lettering ([`FlatNotes`]); none for any
-    /// other view, or a flat whose bends have no notes.
+    /// other view, or a flat whose bends have no notes and that draws no bend colours' legend.
     pub bend_notes: Option<Arc<FlatNotes>>,
 }
 
@@ -397,7 +397,8 @@ impl DrawnView {
     pub fn of(s: &Session, d: &Drawing, view: ResolvedView) -> DrawnView {
         let bend_notes = view.flat.as_ref().and_then(|of| {
             let notes = flat_bend_notes(s, &of.body);
-            (!notes.is_empty()).then(|| Arc::new(FlatNotes { notes, font: d.font.clone(), language: d.language.clone() }))
+            // Bend colours write a legend, in the drawing's lettering too.
+            (!notes.is_empty() || of.bend_colours).then(|| Arc::new(FlatNotes { notes, font: d.font.clone(), language: d.language.clone() }))
         });
         DrawnView { bend_notes, ..DrawnView::new(s, view) }
     }

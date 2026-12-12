@@ -28,7 +28,13 @@ fn p(x: f64, y: f64) -> Vec2 {
 /// A 20 x 10 mm sheet: a line whose edges fall inside pixels, and a fill. At 254 dpi a millimetre
 /// is 10 pixels.
 fn sheet(mut items: Vec<Item>) -> Scene {
-    items.push(Item::Stroke { path: vec![Seg2::Line { a: p(2.0, 5.03), b: p(18.0, 5.03) }], closed: false, width_mm: 1.0, pattern: None });
+    items.push(Item::Stroke {
+        path: vec![Seg2::Line { a: p(2.0, 5.03), b: p(18.0, 5.03) }],
+        closed: false,
+        width_mm: 1.0,
+        pattern: None,
+        colour: None,
+    });
     let square = Loop2::polygon(&[p(2.0, 1.0), p(8.0, 1.0), p(8.0, 4.0), p(2.0, 4.0)]);
     items.push(Item::Fill { region: Region2 { outer: square, holes: vec![] } });
     Scene::new(p(20.0, 10.0), vec![Group { object: 1, kind: ObjectKind::DrawingBorder, items }])
@@ -44,7 +50,7 @@ fn everything() -> Scene {
     let (runs, fonts) = paper_text("Ø12 ±0.1", None, "", p(3.0, 7.5), 1.5, 0.0, &TextStyle::default()).unwrap().unwrap();
     let mut items: Vec<Item> = runs.into_iter().map(Item::Text).collect();
     let pattern = Some(Dashes { lengths_mm: vec![1.0, 0.5], phase_mm: 0.0 });
-    items.push(Item::Stroke { path: vec![Seg2::Line { a: p(2.0, 9.0), b: p(12.0, 9.0) }], closed: false, width_mm: 0.35, pattern });
+    items.push(Item::Stroke { path: vec![Seg2::Line { a: p(2.0, 9.0), b: p(12.0, 9.0) }], closed: false, width_mm: 0.35, pattern, colour: None });
     let mut scene = sheet(items);
     scene.groups.push(Group { object: 2, kind: ObjectKind::View, items: vec![picture(1, 1.0)] });
     Scene { fonts, clips: vec![(2, Clip::Rect { min: p(15.0, 6.0), max: p(19.0, 9.0) })], ..scene }
@@ -174,7 +180,13 @@ fn every_kind_of_mark_has_its_line_role() {
         }
     }
     // What each writer reads of an item is what the scene says.
-    let dashed = Item::Stroke { path: vec![], closed: false, width_mm: 0.35, pattern: Some(Dashes { lengths_mm: vec![1.0, 0.5], phase_mm: 0.0 }) };
+    let dashed = Item::Stroke {
+        path: vec![],
+        closed: false,
+        width_mm: 0.35,
+        pattern: Some(Dashes { lengths_mm: vec![1.0, 0.5], phase_mm: 0.0 }),
+        colour: None,
+    };
     assert_eq!(Shape::from(&dashed), two);
 }
 
@@ -187,6 +199,7 @@ fn kinds() -> Scene {
         closed: false,
         width_mm: 0.5,
         pattern: lengths_mm.map(|lengths_mm| Dashes { lengths_mm, phase_mm: 0.0 }),
+        colour: None,
     };
     let view = vec![line(9.0, None), line(8.0, Some(vec![1.0, 0.5])), line(7.0, Some(vec![3.0, 0.5, 0.5, 0.5]))];
     let (runs, fonts) = paper_text("25", None, "", p(3.0, 4.0), 1.5, 0.0, &TextStyle::default()).unwrap().unwrap();
@@ -255,6 +268,36 @@ fn a_blue_export_is_one_ink_whatever_the_lines() {
         };
         assert_eq!(png(Lines::Kinds(SheetLines::LIGHT)), png(Lines::Black));
     }
+}
+
+/// A line in its own colour (a flat pattern view's bend line) keeps it on white paper, whether the
+/// file draws kinds of line or one ink, in an SVG and an RGB PNG; a blue paper and a grey PNG are one
+/// ink still.
+#[test]
+fn a_line_in_its_own_colour_keeps_it_on_white_paper() {
+    let own = [0xD0, 0x10, 0x10];
+    let mut scene = kinds();
+    if let Item::Stroke { colour, .. } = &mut scene.groups[0].items[0] {
+        *colour = Some(own);
+    }
+    let svg =
+        |paper, lines| String::from_utf8(paper_svg_on(&scene.prepare().unwrap(), paper, lines, &Provider::default(), 254.0).unwrap().0).unwrap();
+    for lines in [Lines::Black, Lines::Kinds(SheetLines::LIGHT)] {
+        let written = svg(None, lines);
+        let first = written.lines().find(|l| l.starts_with("<path")).unwrap_or_default();
+        assert!(first.contains(&format!("stroke=\"{}\"", upper(own))), "{first}");
+    }
+    for paper in BLUES {
+        assert!(!svg(Some(paper), Lines::Black).contains(&upper(own)));
+    }
+    let png = |scene: &Scene, colour| {
+        let mut out = Vec::new();
+        paper_png_with(&scene.prepare().unwrap(), PngOptions { dpi: 254.0, colour }, Lines::Black, &Provider::default(), &mut out).unwrap();
+        out
+    };
+    // The visible line at y = 9 mm (row 10), x = 2.5 mm (column 25).
+    assert_eq!(read(&png(&scene, PngColour::Rgb)).at(25, 10), own);
+    assert_eq!(png(&scene, PngColour::Grey), png(&kinds(), PngColour::Grey));
 }
 
 /// A grey or black-and-white PNG can't hold a colour: it is one ink. An RGB one draws the hidden

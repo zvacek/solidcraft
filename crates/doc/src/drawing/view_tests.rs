@@ -1562,10 +1562,24 @@ fn an_auxiliary_views_rules_are_kept() {
 fn flat(turn: QuarterTurn) -> (Drawing, IdSource, u64) {
     let (mut d, mut id_source, _) = front();
     let source = d.sources[0].id;
-    let kind = ViewKind::Flat { source, body: "Plate".into(), turn };
+    let kind = ViewKind::Flat { source, body: "Plate".into(), turn, bend_colours: false };
     let id = add(&mut d, &mut id_source, kind, ViewPlace::At([300.0, 150.0]), scaled("1:1"));
     d.validate().unwrap();
     (d, id_source, id)
+}
+
+/// A flat pattern view's bend colours are saved only when on, read back, and resolve with its flat.
+#[test]
+fn a_flat_views_bend_colours_are_saved_only_when_on() {
+    let (mut d, _, id) = flat(QuarterTurn::None);
+    let saved = |d: &Drawing| file(d)["views"].as_array().unwrap().iter().find(|view| view["id"] == json!(ids::encode(id))).unwrap().clone();
+    assert!(saved(&d)["kind"]["flat"].get("bend_colours").is_none());
+    if let ViewKind::Flat { bend_colours, .. } = &mut view_mut(&mut d, id).kind {
+        *bend_colours = true;
+    }
+    assert_eq!(saved(&d)["kind"]["flat"]["bend_colours"], json!(true));
+    assert_eq!(Drawing::from_json(&d.to_json().unwrap()).unwrap(), d);
+    assert!(d.resolve_view(id).unwrap().flat.is_some_and(|flat| flat.bend_colours));
 }
 
 /// A flat pattern view saves its source, its body and its quarter turn, in degrees, and reads back as
@@ -1581,7 +1595,7 @@ fn a_flat_view_saves_its_body_and_turn_and_resolves_to_its_basis() {
     assert_eq!(Drawing::from_json(&d.to_json().unwrap()).unwrap(), d);
     let resolved = d.resolve_view(id).unwrap();
     assert_eq!(resolved.basis, QuarterTurn::Quarter.basis());
-    assert_eq!(resolved.flat, Some(FlatOf { body: "Plate".into(), turn: QuarterTurn::Quarter }));
+    assert_eq!(resolved.flat, Some(FlatOf { body: "Plate".into(), turn: QuarterTurn::Quarter, bend_colours: false }));
     let base = d.views.iter().find(|v| matches!(v.kind, ViewKind::Base { .. })).unwrap().id;
     assert_eq!(d.resolve_view(base).unwrap().flat, None);
     assert_eq!(d.view_centre(id).unwrap(), Vec2::new(300.0, 150.0));

@@ -1297,6 +1297,7 @@ fn automatic_mark_findings_name_the_view_and_check_accepted_geometry() {
             closed: false,
             width_mm: 0.18,
             pattern: None,
+            colour: None,
         }],
     };
     shown.scene.groups.extend([line(view), line(view), line(manual)]);

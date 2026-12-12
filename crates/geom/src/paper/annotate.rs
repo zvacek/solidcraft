@@ -75,7 +75,7 @@ impl Terminator {
     /// the line stops: a closed or filled arrowhead's base, else `at`.
     pub fn place(self, at: Vec2, from: Vec2, width_mm: f64) -> Result<(Vec<Item>, Vec2)> {
         let along = (at - from).normalized().ok_or(Invalid("a terminator's line has a direction"))?;
-        let stroke = |path, closed| Item::Stroke { path, closed, width_mm, pattern: None };
+        let stroke = |path, closed| Item::Stroke { path, closed, width_mm, pattern: None, colour: None };
         Ok(match self {
             Terminator::Arrow { shape, length_mm, angle } => {
                 require(size(length_mm), "an arrowhead is above 0 and at most 5000 mm long")?;
@@ -131,7 +131,7 @@ impl Leader {
             let way = if last.x < before.x { -landing } else { landing };
             path.push(line(last, last + Vec2::new(way, 0.0)));
         }
-        let mut items = vec![Item::Stroke { path, closed: false, width_mm: self.width_mm, pattern: None }];
+        let mut items = vec![Item::Stroke { path, closed: false, width_mm: self.width_mm, pattern: None, colour: None }];
         items.append(&mut marks);
         Ok(items)
     }

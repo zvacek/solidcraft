@@ -61,7 +61,7 @@ pub fn paper_group(solved: &SolvedSheetSketch, width_mm: f64) -> Result<Group> {
             CurveKind::Spline { periodic, .. } => periodic || same_ends(),
             CurveKind::Arc { .. } | CurveKind::Conic { .. } => same_ends(),
         };
-        let item = Item::Stroke { path, closed, width_mm, pattern: None };
+        let item = Item::Stroke { path, closed, width_mm, pattern: None, colour: None };
         // Validate each curve separately so range, degeneracy and continuity errors name its
         // local identity. Moving its checked items out avoids cloning its exact geometry.
         let mut alone = Scene::new(Vec2::new(1.0, 1.0), vec![Group { object: solved.id, kind: ObjectKind::Sketch, items: vec![item] }]);
@@ -87,11 +87,12 @@ pub fn through(group: &Group, frame: &ViewFrame, rotation: f64) -> std::result::
     let turned = Similarity2::new(map.scale(), map.angle() + rotation.to_radians(), map.apply(Vec2::ZERO))
         .ok_or_else(|| "a view's turn is a finite number of degrees".to_string())?;
     let item = |item: &Item| match item {
-        Item::Stroke { path, closed, width_mm, pattern } => Ok(Item::Stroke {
+        Item::Stroke { path, closed, width_mm, pattern, colour } => Ok(Item::Stroke {
             path: path.iter().map(|seg| seg.similar(&turned)).collect(),
             closed: *closed,
             width_mm: *width_mm,
             pattern: pattern.clone(),
+            colour: *colour,
         }),
         Item::Fill { .. } | Item::Text(_) | Item::Picture(_) => Err("not supported yet: a fill, text or picture in a view's sketch".to_string()),
     };

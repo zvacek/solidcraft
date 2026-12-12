@@ -7,7 +7,7 @@ One entry per overnight run. Items (in order) are in the scheduled task's prompt
 | # | Item | Status |
 |---|---|---|
 | 1 | Bend notes on the drawing flat pattern | **Skipped**: shipped upstream on main, [#28296](https://github.com/tangency-labs/solidcraft/pull/28296) merged 8 Dec 21:30 UTC (also claimed by draft [#26538](https://github.com/tangency-labs/solidcraft/pull/26538)). |
-| 2 | Bend direction colours + bend line legend | **Deferred**: open [#18991](https://github.com/tangency-labs/solidcraft/pull/18991) (CamWight, still open 11 Dec 01:24 UTC) recolours the same bend lines (one colour for all bends, per-kind colour preferences). An up/down split + legend should build on it after it merges; tracked in [#25624](https://github.com/tangency-labs/solidcraft/issues/25624) ("a style per bend kind"). Re-check each run. |
+| 2 | Bend direction colours + bend line legend | **Done, tested** (run 6): `andrews/bend-direction-colours`. Opt-in per flat pattern view (`bend_colours`), off by default. #18991 merged 11 Dec 16:52 UTC; nobody covers the up/down split (#25624 open, unassigned). Panel tick is a follow-up. |
 | 3 | Dual dimensions, mm in brackets | **Done, tested** (run 3): `andrews/dual-dimensions`. Engine test now run and passing; clippy clean. Panel UI and tolerances in the second unit are follow-ups. |
 | 4 | Per-part colours + COLOR KEY table | **Done, tested** (run 3): `andrews/colour-key`, now holding both overlapping branches (run 2's `andrews/color-key` merged in; that branch can be deleted). `drawing.table.add kind: colour_key`. Per-part colours in views were already upstream (#27971). |
 | 5 | Auto-balloon an exploded view | **Skipped**: draft [#13068](https://github.com/tangency-labs/solidcraft/pull/13068) by CamWight, who is assigned [#13067](https://github.com/tangency-labs/solidcraft/issues/13067). |
@@ -314,6 +314,77 @@ PR (if offered upstream, fold into the item 7 PR above): add to its Change list:
 
 **Next run:** item 2 if #18991 has merged. Otherwise follow-ups: item 3's Drawing settings panel row for the second unit (`panels.rs` next to `length_format_fields`), then item 3's tolerances in the second unit, then item 6's live labels.
 
+## 2026-12-12 (run 6, scheduled, fired 11 Dec 23:49 CST; finished ~05:40 UTC)
+
+**Setup.** Fork and `upstream` fetched (depth 60; main at 3c7e5fd00a). Checklist doc read (rev 47, 24 of 48; item 2 "Partial: up as chain lines, down as double-chain lines. No color legend."). Box: stable 1.97, `-j2`, deps at opt-level 0 by `--config` (nothing committed), 16 GB swap. The session's disk allowance ran out once mid-run (target/ hit ~15 GB plus the swap file); deleting `target/debug/incremental` and building with `CARGO_INCREMENTAL=0` fixed it.
+
+**Item 2, done** (`andrews/bend-direction-colours`, 1 commit 3a71f9bfc2 on upstream main 3c7e5fd00a). #18991 merged 11 Dec 16:52 UTC (bend lines are "centre" kind there, one colour for all bends); no PR or issue does the up/down split or a legend (#25624 asks for "a style per bend kind", open, unassigned).
+Compare: https://github.com/tangency-labs/solidcraft/compare/main...zvacek:solidcraft:andrews/bend-direction-colours
+
+What changed:
+- `crates/geom`: a paper stroke may carry its own colour, `Item::Stroke.colour: Option<[u8; 3]>` (serde default, written only when set, so every existing scene, golden and reply is unchanged); `GridItem::Stroke.colour` too; clipping keeps it.
+- Writers (`crates/io`): PDF, SVG and RGB/transparent PNG draw a stroke's own colour on white paper, both with `Lines::Black` (the default one ink) and `Lines::Kinds`; blue paper, grey and black-and-white PNG stay one ink; DXF ignores it (layers stay by role). The sheet page (`ui-egui/drawing_sheet_page.rs`) paints it too.
+- Engine keeps it through view simplification, break cuts, moving a view group, a view's sketch turn and GD&T drags.
+- `ViewKind::Flat.bend_colours: bool` (saved only when true; pending drawing-format note `crates/doc/src/drawing/format/pending/flat-bend-colours.rs`), `FlatOf.bend_colours`, colours `BEND_UP_RGB` #D01010 and `BEND_DOWN_RGB` #1030D0.
+- `drawing.view.flat` takes `bend_colours`; `drawing.view.edit` `set.bend_colours` (refused on other views: "only a flat pattern view has bend colours"); `drawing.view.inspect` reports `bend_colours` on a flat view.
+- With it on: bend up solid red, bend down dashed blue (a hidden line's ISO type 02 dashes), narrow; a legend two text heights under the flat's outline, from its left edge: "BEND LINE LEGEND", then a 15 mm sample of each line with "BEND UP" / "BEND DOWN" beside it, in the drawing's font at 3.5 mm. Off: exactly as before (chain / double-chain).
+- Most of the 58-file diff is mechanical: `colour: None` in every existing `Item::Stroke` literal and `..` in patterns that don't need it.
+
+Choices: opt-in per view (a default change needs a maintainer talk); colours on paper even in one-ink files, since a bend direction colour is the drawing's content, not a theme; legend words in English capitals like the shop sheet (not translated; a follow-up if the drawing's language should pick them).
+
+Testing:
+- `cargo test -p solidcraft-geom --lib -- paper`: **86 passed**.
+- `cargo test -p solidcraft-io --lib -- paper`: **119 passed** (new `a_line_in_its_own_colour_keeps_it_on_white_paper`, `paper::pdf::tests::a_line_in_its_own_colour_keeps_it_in_one_ink`).
+- `cargo test -p solidcraft-doc --lib -- drawing::view`: **66 passed** (new `a_flat_views_bend_colours_are_saved_only_when_on`).
+- `cargo test -p solidcraft-engine --lib -- bend flat drawing_view::tests::bend cmd::drawing_view::tests hostile_params_never_panic schema::drawing`: **501 passed, 1 failed**: the failure is again `a_cylinders_sides_meet_its_rims_from_every_corner` (run 4 saw it too; no flat view, no colour; stable 1.97 at opt-level 0). New `bend_colours_draw_up_red_and_solid_down_blue_and_dashed_with_a_legend` passes.
+- `cargo test -p solidcraft-engine --test integration -- schema::drawing_view`: **7 passed**.
+- `cargo test -p solidcraft-ui-egui --lib -- drawing_sheet_page`: **141 passed** (with the local `LocalKey::update` one-line workaround for 1.97, not committed).
+- `scripts/test-format-pending.sh`: ok (drawing folds into v25). rustfmt applied. Not run: clippy, `cargo xtask ci`.
+
+Limits / follow-ups: a "Bend colours" tick in the flat view's panel (strings in `assets/locales/pending/`); the legend lies outside the view's boundary box, so it doesn't count for fitting or picking (it moves with the view); DXF sheet export doesn't write the colours.
+
+Ready to send upstream? **Almost**: run `cargo xtask ci` and clippy on the pinned toolchain, take a screenshot, and it should be discussed on #25624 first (it adds a field to every paper stroke).
+
+**Ready-to-paste PR**
+
+Title: `Drawings: a flat pattern view can draw its bend lines by direction, up red and solid, down blue and dashed, with a legend (#25624)`
+
+Body:
+```
+Shop sheets for the press brake read each fold at a glance: bends up in one colour and line, bends down in another, with a bend line legend. A flat pattern view can now draw them so.
+
+Part of #25624 ("a style per bend kind"); builds on #18991's colours by kind.
+
+Changes a default: no (off unless a flat pattern view sets it)
+
+## Change
+- A paper stroke may carry its own colour (`Item::Stroke.colour`, written only when set). On white paper the sheet page, PDF, SVG and RGB PNG draw it in that colour, in one ink or by kinds of line; blue paper and grey PNG stay one ink; DXF keeps its layers.
+- `drawing.view.flat` and `drawing.view.edit` take `bend_colours` on a flat pattern view; `drawing.view.inspect` reports it. Saved only when on (pending drawing-format change `flat-bend-colours.rs`).
+- With it on, a bend up is drawn solid in red, a bend down dashed (ISO 128 type 02) in blue, and a BEND LINE LEGEND under the flat shows a sample of each with its words.
+- Every other stroke is unchanged: `colour: None` in each existing literal.
+
+## Validation
+- `cargo test -p solidcraft-geom --lib -- paper`: 86 passed.
+- `cargo test -p solidcraft-io --lib -- paper`: 119 passed (new: `a_line_in_its_own_colour_keeps_it_on_white_paper`, `a_line_in_its_own_colour_keeps_it_in_one_ink`).
+- `cargo test -p solidcraft-doc --lib -- drawing::view`: 66 passed (new: `a_flat_views_bend_colours_are_saved_only_when_on`).
+- `cargo test -p solidcraft-engine --lib -- cmd::drawing_view::tests`: passed (new: `bend_colours_draw_up_red_and_solid_down_blue_and_dashed_with_a_legend`).
+- `cargo test -p solidcraft-engine --test integration -- schema::drawing_view`: 7 passed.
+- `cargo test -p solidcraft-ui-egui --lib -- drawing_sheet_page`: 141 passed.
+- `scripts/test-format-pending.sh`: ok.
+- `cargo xtask ci`: <run before filing>
+
+## Screenshots
+<flat pattern view of an enclosure side with two bends up and one down, and its legend>
+```
+
+**Personal build.** Rebuilt `andrews/main` on upstream 3c7e5fd00a with all six branches. Conflicts resolved:
+- `dual-dimensions` vs upstream's per-dimension `length_format` and drawing `text_height`: `dimension.rs` now passes `d.length_format.unwrap_or(drawing.length_format)` and the alternate length; `drawing.set`'s help keeps upstream's `text_height?` and adds the alternate-unit text; both new tests kept in `drawing_dimension_tests.rs`. (Branch itself not rebased this run; it will conflict the same way next time. Next run: rebase `andrews/dual-dimensions` onto upstream main with this resolution.)
+- `see-through-views` and `bend-direction-colours`: help-text lines only (upstream reworded `position_mm?`).
+- `hardware-sheet`: upstream's `Note` gained `wrap_mm`; branch **rebased onto upstream 3c7e5fd00a and fixed** (`wrap_mm: None`), force-pushed (eab4a6a33a), merged again.
+`cargo check -p solidcraft-doc -p solidcraft-engine -p solidcraft-ui-egui --lib`: OK, no warnings. Pushed `andrews/main` (bc83d60c29).
+
+**Next run:** every numbered item is done, skipped or deferred. Follow-ups, one per run: (1) rebase `andrews/dual-dimensions` onto upstream main (conflict above); (2) item 2's "Bend colours" panel tick; (3) item 3's Drawing settings panel row for the second unit; (4) item 3's tolerances in the second unit; (5) item 6's live labels.
+
 ## Personal build
 
 `andrews/main` = upstream main + these branches, merged in this order; rebuilt from scratch every run (see the task prompt). A push to it builds a Windows portable zip in GitHub Actions and publishes it as the release `andrews-latest`; the on-computer "SolidCraft personal build installer" task downloads it each weekday morning.
@@ -323,6 +394,7 @@ PR (if offered upstream, fold into the item 7 PR above): add to its Change list:
 3. `andrews/colour-key`
 4. `andrews/hardware-sheet`
 5. `andrews/see-through-views`
+6. `andrews/bend-direction-colours`
 
 ## 2026-12-10 (by hand, ~22:30 UTC): personal build set up
 

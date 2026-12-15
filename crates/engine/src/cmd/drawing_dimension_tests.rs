@@ -6013,6 +6013,8 @@ fn edge_on_circle_linear_dimension_extension_lines_start_outside_rim() {
         assert!((exts[0][0].y - (centre.y + sign * 11.0)).abs() < 1e-6, "left ext start {:?}", exts[0][0]);
         assert!((exts[1][0].y - (centre.y + sign * 7.0)).abs() < 1e-6, "step ext start {:?}", exts[1][0]);
     }
+}
+
 /// A drawing with a second length unit writes each length again in brackets after its own, from
 /// the unrounded measurement (dual dimensions): a length, a diameter, a chain's members and a
 /// `{value}` in a dimension's text. An angle, and a dimension beside its tolerance, keep one unit,

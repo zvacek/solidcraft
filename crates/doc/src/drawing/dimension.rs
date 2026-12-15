@@ -1847,7 +1847,8 @@ impl<'a> Lookup<'a> {
             Some(alternate) if kind.is_some_and(|k| k != LabelKind::Angle) && d.tolerance.is_none() => alternate.bracketed(value, d.decimals),
             _ => String::new(),
         };
-        let length = |m: Measured| profiled_label(LabelKind::Length, m.value, units, d.decimals, format, number) + &second(m.value, Some(LabelKind::Length));
+        let length =
+            |m: Measured| profiled_label(LabelKind::Length, m.value, units, d.decimals, format, number) + &second(m.value, Some(LabelKind::Length));
         let number = measured.zip(label).map(|(m, kind)| profiled_label(kind, m.value, units, d.decimals, format, number));
         let shown = measured.zip(number.as_ref()).map(|(m, n)| n.clone() + &second(m.value, label));
         let (members, points, reach, exact) = found.map_or_else(Default::default, |f| (f.members, f.points, f.reach, f.exact));

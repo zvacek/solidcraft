@@ -385,6 +385,38 @@ Changes a default: no (off unless a flat pattern view sets it)
 
 **Next run:** every numbered item is done, skipped or deferred. Follow-ups, one per run: (1) rebase `andrews/dual-dimensions` onto upstream main (conflict above); (2) item 2's "Bend colours" panel tick; (3) item 3's Drawing settings panel row for the second unit; (4) item 3's tolerances in the second unit; (5) item 6's live labels.
 
+
+## 2026-12-15 (run 7, scheduled, fired 14 Dec 23:49 CST; finished ~10:50 UTC)
+
+**Setup.** Fork and `upstream` fetched (depth 60; main at c1b95fc4d3). Checklist doc read (rev 57, 29 of 48, v0.64.0): bend notes now ticked (item 1 already skipped); half sections with hatching merged on main 14 Dec (item 9 already skipped). Nothing changes the item list. No run 7 entry existed for 13 Dec, so that firing either didn't run or didn't log. Box: stable 1.97, deps at opt-level 0, 16 GB swap. **The box restarted three times** while building the engine's test target (memory), and each restart dropped the swap; so this run's checks are lib-level only (see Testing).
+
+**Follow-up 1 done: `andrews/dual-dimensions` rebased onto upstream c1b95fc4d3** (ba5c6dddc5, force-pushed).
+Compare: https://github.com/tangency-labs/solidcraft/compare/main...zvacek:solidcraft:andrews/dual-dimensions
+- Upstream moved dimension text to drafting profiles: `Lookup::resolve` now takes the view (`&ResolvedView`) and a `NumberFormat`, and reads with `profiled_label(...)`. The branch's `alternate: Option<&AlternateLength>` is now the last argument; the bracketed second value is added to `profiled_label`'s text; `resolve_display` gets upstream's extra `format` argument; the per-dimension `d.length_format.unwrap_or(drawing.length_format)` kept.
+- `drawing_scene::Lettering` keeps upstream's new `number` field beside the 4-byte `alternate_length` key; `label_box` uses upstream's `Lettering::of`.
+- `drawing.inspect` / `drawing.set` help: upstream's text (profile, text_height) plus the alternate-unit text.
+- Tests file: upstream's new tests kept, the branch's `a_second_length_unit_reads_in_brackets_after_each_length` after them (the rebase dropped one closing brace there; fixed).
+
+**Personal build fixes (both branches rebased onto c1b95fc4d3 and force-pushed):**
+- `andrews/colour-key` (63ed30659f): upstream's `body_appearance_chain` gained `file_colour: bool`; `model_body_assigned_look` passes `has_file_colour(body)` (it reads only the body and component looks, so the value doesn't change the key).
+- `andrews/hardware-sheet` (latest commit "a pictured part's view has no name of its own"): upstream's `View` gained `name: String`; the hardware sheet's views set `name: String::new()` (the app's own name).
+- `andrews/see-through-views`: merge conflicts with upstream's new `align` / `line` / `name` view features, resolved in the merge (help texts: upstream's plus `see_through`; view panel: upstream's `read` tuple now `(scale, style, tangent, see_through, exploded, direction, name)`, and the panel reads the name as upstream does). **The branch itself is not rebased** and will conflict the same way next time.
+- `andrews/bend-direction-colours`: **left out** of tonight's build. It conflicts in 8 files (section hatching in details, sketch centerlines, flat `align`, view names, GD&T leaders), and since it adds `colour` to every paper stroke, every `Item::Stroke` literal upstream added since 11 Dec also needs `colour: None`. Too big to do safely tonight.
+
+**Testing.**
+- `cargo check -p solidcraft-doc -p solidcraft-engine --lib` on rebased `dual-dimensions`: OK, no warnings.
+- `cargo check -p solidcraft-doc -p solidcraft-engine -p solidcraft-ui-egui --lib` on the new `andrews/main`: OK, no warnings.
+- `cargo check -p solidcraft-engine --lib` on rebased `hardware-sheet`; `cargo check -p solidcraft-doc --lib` on rebased `colour-key`: OK.
+- `scripts/test-format-pending.sh` on `dual-dimensions`: ok (a drawing's pending change folds into v28).
+- rustfmt applied to the touched files.
+- **Not run:** tests (the doc and engine test builds were killed by box restarts four times), clippy, `cargo xtask ci`. The owner, or a run on a bigger box, should run `cargo test -p solidcraft-doc -p solidcraft-engine --lib -- alternate_length a_second_length_unit drawing::dimension drawing_hardware a_colour_key`.
+
+PR text for item 3 is unchanged (run 1/3 entries); the Validation lines still need fresh counts.
+
+**Personal build.** `andrews/main` rebuilt on upstream c1b95fc4d3 with build-workflow, dual-dimensions, colour-key, hardware-sheet and see-through-views (bend-direction-colours left out, above). Pushed (df406c6b63).
+
+**Next run:** (1) rebase `andrews/bend-direction-colours` onto upstream main (add `colour: None` to the new `Item::Stroke` literals, keep upstream's new hatching/centerline/align code, add `colour` to the patterns), then put it back in `andrews/main`; (2) rebase `andrews/see-through-views` with tonight's resolution; (3) item 2's "Bend colours" panel tick; (4) item 3's Drawing settings panel row; (5) item 3's tolerances in the second unit; (6) item 6's live labels. If the box allows, run the tests listed above first.
+
 ## Personal build
 
 `andrews/main` = upstream main + these branches, merged in this order; rebuilt from scratch every run (see the task prompt). A push to it builds a Windows portable zip in GitHub Actions and publishes it as the release `andrews-latest`; the on-computer "SolidCraft personal build installer" task downloads it each weekday morning.
@@ -394,7 +426,7 @@ Changes a default: no (off unless a flat pattern view sets it)
 3. `andrews/colour-key`
 4. `andrews/hardware-sheet`
 5. `andrews/see-through-views`
-6. `andrews/bend-direction-colours`
+6. `andrews/bend-direction-colours` (**left out of the 15 Dec build**: conflicts with upstream; rebase it next run, then merge again)
 
 ## 2026-12-10 (by hand, ~22:30 UTC): personal build set up
 

@@ -154,6 +154,7 @@ fn hardware_sheet(s: &mut Session, p: &Value) -> Result<Value> {
             breaks: None,
             label: None,
             rotation: 0.0,
+            name: String::new(),
         };
         // Measured at 1:1, then fitted to its cell at the largest preset scale it fits.
         let mut probe = Drawing::clone(&staged);

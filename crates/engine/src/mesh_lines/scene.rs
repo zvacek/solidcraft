@@ -449,6 +449,8 @@ struct Query<'a, 'b> {
     bounds: Aabb3,
     /// This line is the model's, in a scene where reference parts don't cover it.
     sees_through_reference: bool,
+    /// This line isn't a placement's that is seen through, so those don't cover it.
+    sees_through_clear: bool,
     covered: Coverage,
     budget: &'b mut Budget<'a>,
 }
@@ -475,6 +477,9 @@ impl Query<'_, '_> {
         } else {
             for id in self.instances.ids.get(node.start..node.end).ok_or("invalid instance tree")? {
                 if self.sees_through_reference && self.scene.placements.get(*id).is_some_and(|p| p.reference) {
+                    continue;
+                }
+                if self.sees_through_clear && self.scene.placements.get(*id).is_some_and(|p| p.clear) {
                     continue;
                 }
                 self.mesh_node(*id, 0)?;
@@ -691,6 +696,7 @@ pub(crate) fn drawing_from(scene: &Scene, index: &Index, sketch: &[Part], view: 
                 b,
                 bounds: bounds([a, b]),
                 sees_through_reference: !scene.reference_hides_model && !is_reference,
+                sees_through_clear: !owner.is_some_and(|o| scene.placements.get(o.placement as usize).is_some_and(|p| p.clear)),
                 covered: Coverage::default(),
                 budget: &mut budget,
             };
@@ -761,6 +767,7 @@ pub(crate) fn drawing_from(scene: &Scene, index: &Index, sketch: &[Part], view: 
                     bounds: bounds([a, b]),
                     // A sketch curve is the model's: a reference part hides it only as it hides the model.
                     sees_through_reference: !scene.reference_hides_model,
+                    sees_through_clear: true,
                     covered,
                     budget: &mut budget,
                 };
@@ -863,6 +870,7 @@ mod tests {
             tangent: Vec::new(),
             joins: Vec::new(),
             reference: false,
+            clear: false,
         });
         let parts = [Part { points, closed: true, on_top: false }];
         let paths = drawing(&scene, &parts, &view).unwrap().sketch;
@@ -922,6 +930,7 @@ mod tests {
                 tangent: Vec::new(),
                 joins: Vec::new(),
                 reference: false,
+                clear: false,
             });
             let mut placed = mesh.clone();
             placed.positions = placed.positions.iter().map(|p| apply_point(&transform, *p)).collect();
@@ -961,6 +970,7 @@ mod tests {
             tangent: Vec::new(),
             joins: Vec::new(),
             reference: false,
+            clear: false,
         };
         let scene = |mesh: Mesh, far: f64| Scene {
             meshes: vec![Arc::new(mesh)],
@@ -1035,6 +1045,7 @@ mod tests {
                 tangent: Vec::new(),
                 joins: Vec::new(),
                 reference: false,
+                clear: false,
             }],
             triangles: 0,
             bytes: 0,
@@ -1082,6 +1093,7 @@ mod tests {
                 tangent: Vec::new(),
                 joins: Vec::new(),
                 reference: false,
+                clear: false,
             })
             .collect();
         let scene = Scene { meshes: vec![Arc::new(mesh)], placements, triangles: 1_200_000, bytes: 0, sources: false, reference_hides_model: true };

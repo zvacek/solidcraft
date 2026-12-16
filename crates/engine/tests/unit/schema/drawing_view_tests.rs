@@ -43,6 +43,7 @@ fn schemas_and_the_key_check_agree() {
         "reference_shown_percent",
         "reference_style",
         "scale",
+        "see_through",
         "sheet",
         "shows",
         "source",
@@ -78,6 +79,7 @@ fn the_edit_contract_lists_a_saved_views_settings() {
         pose: Some(Default::default()),
         overlays: Some(Vec::new().into()),
         configuration: Some(Default::default()),
+        see_through: Some(false),
     };
     let own = serde_json::to_value(all).unwrap_or_default();
     let named = |key: &String| if key == "occurrences" { "source".to_string() } else { key.clone() };

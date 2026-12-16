@@ -7,7 +7,7 @@ One entry per overnight run. Items (in order) are in the scheduled task's prompt
 | # | Item | Status |
 |---|---|---|
 | 1 | Bend notes on the drawing flat pattern | **Skipped**: shipped upstream on main, [#28296](https://github.com/tangency-labs/solidcraft/pull/28296) merged 8 Dec 21:30 UTC (also claimed by draft [#26538](https://github.com/tangency-labs/solidcraft/pull/26538)). |
-| 2 | Bend direction colours + bend line legend | **Done, tested** (run 6): `andrews/bend-direction-colours`. Opt-in per flat pattern view (`bend_colours`), off by default. #18991 merged 11 Dec 16:52 UTC; nobody covers the up/down split (#25624 open, unassigned). Panel tick is a follow-up. |
+| 2 | Bend direction colours + bend line legend | **Done, tested** (run 6; rebased and re-tested run 8): `andrews/bend-direction-colours`. Opt-in per flat pattern view (`bend_colours`), off by default. #18991 merged 11 Dec 16:52 UTC; nobody covers the up/down split (#25624 open, unassigned). Panel tick is a follow-up. |
 | 3 | Dual dimensions, mm in brackets | **Done, tested** (run 3): `andrews/dual-dimensions`. Engine test now run and passing; clippy clean. Panel UI and tolerances in the second unit are follow-ups. |
 | 4 | Per-part colours + COLOR KEY table | **Done, tested** (run 3): `andrews/colour-key`, now holding both overlapping branches (run 2's `andrews/color-key` merged in; that branch can be deleted). `drawing.table.add kind: colour_key`. Per-part colours in views were already upstream (#27971). |
 | 5 | Auto-balloon an exploded view | **Skipped**: draft [#13068](https://github.com/tangency-labs/solidcraft/pull/13068) by CamWight, who is assigned [#13067](https://github.com/tangency-labs/solidcraft/issues/13067). |
@@ -417,6 +417,32 @@ PR text for item 3 is unchanged (run 1/3 entries); the Validation lines still ne
 
 **Next run:** (1) rebase `andrews/bend-direction-colours` onto upstream main (add `colour: None` to the new `Item::Stroke` literals, keep upstream's new hatching/centerline/align code, add `colour` to the patterns), then put it back in `andrews/main`; (2) rebase `andrews/see-through-views` with tonight's resolution; (3) item 2's "Bend colours" panel tick; (4) item 3's Drawing settings panel row; (5) item 3's tolerances in the second unit; (6) item 6's live labels. If the box allows, run the tests listed above first.
 
+## 2026-12-16 (run 8, scheduled, fired 15 Dec 23:49 CST; finished ~10:30 UTC)
+
+**Setup.** Fork and `upstream` fetched (depth 60; main at 98ccf3196f). Checklist doc read (rev 59, 29 of 48, v0.65.0): item 2 still "Partial … No color legend"; nothing changes the item list. Box: stable 1.97 (pinned 1.99.1 blocked), `-j2`, deps at opt-level 0 by `--config`, `CARGO_INCREMENTAL=0`, 16 GB swap. No restarts this time.
+
+**Follow-up 1 done: `andrews/bend-direction-colours` rebased onto upstream 98ccf3196f** (6ff1e794bf, force-pushed).
+Compare: https://github.com/tangency-labs/solidcraft/compare/main...zvacek:solidcraft:andrews/bend-direction-colours
+- Help texts (`cmd/drawing_view.rs`): upstream's (align, line, name, centre_circles, sheet scale) plus `bend_colours`; `changed_fields` keeps upstream's `line` and adds `!new_bend_colours`.
+- `schema/drawing_view.rs`: upstream's `ViewSet.name` and `FlatParams.align` (+ `FlatAlignment` types) kept, `bend_colours` added beside them; the edit-contract test list has `align`, `bend_colours`, `line`, `name`.
+- `drawing_scene.rs`: upstream's detail-window hatch clipping kept; its strokes get `colour: None`. `drawing_scene/sketch.rs`: upstream's centerline strokes kept, and `through` carries `colour`. `drawing_scene_marks.rs`: the new pitch-circle stroke gets `colour: None`.
+- `drawing_view.rs`: upstream's `flat_bend_notes(.., drawing_units)` kept, the legend condition re-added. `drawing_view_lines.rs`: upstream's `pub(crate) centred`.
+- `gdt_leader.rs`: upstream's shortened datum triangle kept, leader stroke gets `colour: None`.
+- `ui-egui/drawing_sheet_page.rs`: upstream split `inked` into `ink_of`; the stroke's own colour now wins there.
+- `colour: None` added to the test literals upstream added since 11 Dec (`drawing_sheet_page_tests.rs`, `drawing_centre_mark_tests.rs`, `png_tests.rs`). A scan for `Item::Stroke`/`GridItem::Stroke` literals without `colour` or `..` finds none.
+
+Testing (stable 1.97, opt-level 0):
+- `cargo test -p solidcraft-geom -p solidcraft-io -p solidcraft-feature-drawing -p solidcraft-feature-weld --lib -- paper gdt_leader centre_mark symbol`: **24 + 51 + 90 + 131 passed, 0 failed**.
+- `cargo test -p solidcraft-doc -p solidcraft-engine --lib -- drawing::view bend flat cmd::drawing_view::tests hostile_params_never_panic schema::drawing`: **doc 106, engine 532 passed, 0 failed** (incl. `bend_colours_draw_up_red_and_solid_down_blue_and_dashed_with_a_legend`, `a_flat_views_bend_colours_are_saved_only_when_on`).
+- `cargo check -p solidcraft-geom -p solidcraft-io -p solidcraft-doc -p solidcraft-feature-drawing -p solidcraft-engine -p solidcraft-ui-egui --lib`: OK, no warnings. rustfmt applied.
+- **Not run:** ui-egui tests (needs the local 1.97 `LocalKey::update` workaround), the integration `schema::drawing_view` test (its key list was updated), clippy, `cargo xtask ci`.
+
+PR text for item 2 is unchanged (run 6 entry).
+
+**Personal build.** `andrews/main` rebuilt on upstream 98ccf3196f with build-workflow, dual-dimensions, colour-key, hardware-sheet, see-through-views and **bend-direction-colours (back in)**. Conflicts: `see-through-views` again (not rebased yet) in `cmd/drawing_view.rs` help texts and `ui-egui/drawing_workspace/panels.rs` (upstream's `ViewScale` and view name: `read` is now `(ViewScale, VisualStyle, TangentEdges, bool, Option<Exploded>, Option<ViewDirection>, String)`); `bend-direction-colours` vs see-through: help texts only. `cargo check -p solidcraft-doc -p solidcraft-engine -p solidcraft-ui-egui --lib`: OK, no warnings. Pushed (fca3102bd1).
+
+**Next run:** (1) rebase `andrews/see-through-views` onto upstream main with tonight's resolution; (2) item 2's "Bend colours" panel tick; (3) item 3's Drawing settings panel row; (4) item 3's tolerances in the second unit; (5) item 6's live labels.
+
 ## Personal build
 
 `andrews/main` = upstream main + these branches, merged in this order; rebuilt from scratch every run (see the task prompt). A push to it builds a Windows portable zip in GitHub Actions and publishes it as the release `andrews-latest`; the on-computer "SolidCraft personal build installer" task downloads it each weekday morning.
@@ -426,7 +452,7 @@ PR text for item 3 is unchanged (run 1/3 entries); the Validation lines still ne
 3. `andrews/colour-key`
 4. `andrews/hardware-sheet`
 5. `andrews/see-through-views`
-6. `andrews/bend-direction-colours` (**left out of the 15 Dec build**: conflicts with upstream; rebase it next run, then merge again)
+6. `andrews/bend-direction-colours` (rebased 16 Dec; back in the build)
 
 ## 2026-12-10 (by hand, ~22:30 UTC): personal build set up
 

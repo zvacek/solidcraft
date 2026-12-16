@@ -72,6 +72,7 @@ use crate::format::{CheckNumbers as _, DRAWING};
 use crate::ids::{self, IdSource};
 use crate::{DocError, Metadata, Result, expr};
 
+pub mod alternate_length;
 pub mod auto_marks;
 pub mod balloon;
 pub mod by_id;
@@ -110,6 +111,7 @@ pub use fill::{
 pub use newer::NewerDrawing;
 pub use sketch::{MAX_SHEET_SKETCHES, Owner, SheetSketch, SolvedSheetSketch};
 
+use alternate_length::AlternateLength;
 use balloon::Balloon;
 use by_id::ById;
 use centre_circle::CentreCircle;
@@ -189,6 +191,10 @@ pub struct Drawing {
     /// inch. Saved only when it isn't the decimal.
     #[serde(default, skip_serializing_if = "LengthFormat::is_default")]
     pub length_format: LengthFormat,
+    /// A second length unit its dimensions also read in, in brackets (dual dimensioning). Saved
+    /// only when chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alternate_length: Option<AlternateLength>,
     /// First or third angle: what every projected view shows, and the title block's symbol.
     #[serde(default)]
     pub projection: Projection,
@@ -294,6 +300,7 @@ const RECORD_FIELDS: &[&str] = &[
     "units",
     "drafting_profile",
     "length_format",
+    "alternate_length",
     "projection",
     "updates",
     "language",
@@ -590,6 +597,7 @@ impl Drawing {
             units: Units::default(),
             drafting_profile: None,
             length_format: LengthFormat::default(),
+            alternate_length: None,
             projection: Projection::default(),
             updates: Updates::default(),
             language: language.into(),
@@ -1086,6 +1094,9 @@ impl Drawing {
             profile.validate()?;
         }
         require(self.length_format.validate().is_ok(), || "the drawing's length format rounds to 1/2, 1/4, 1/8, 1/16, 1/32 or 1/64".into())?;
+        if let Some(alternate) = &self.alternate_length {
+            alternate.validate().map_err(DocError::Invalid)?;
+        }
         for record in &self.sketches {
             require(self.sketch_sheet(record).is_some(), || "drawing sketch owner is not one of this drawing's sheets or views".into())?;
         }
@@ -1390,6 +1401,8 @@ struct DrawingWire<'a> {
     #[serde(default)]
     length_format: LengthFormat,
     #[serde(default)]
+    alternate_length: Option<AlternateLength>,
+    #[serde(default)]
     projection: Projection,
     #[serde(default)]
     updates: Updates,
@@ -1463,6 +1476,7 @@ impl DrawingWire<'_> {
             units: self.units,
             drafting_profile: self.drafting_profile,
             length_format: self.length_format,
+            alternate_length: self.alternate_length,
             projection: self.projection,
             updates: self.updates,
             language: self.language,

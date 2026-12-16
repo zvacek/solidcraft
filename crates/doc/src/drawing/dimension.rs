@@ -84,6 +84,7 @@ use solidcraft_geom::paper::MAX_SIDE_MM;
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel::api::record::brep::{Curve, Frame};
 
+use super::alternate_length::AlternateLength;
 use super::coverage::{edge_makers, face_maker};
 use super::length_format::{LengthFormat, fractional_inches, rounded_to_fraction};
 use super::view::ResolvedView;
@@ -1499,7 +1500,7 @@ impl Document {
             .map(|id| {
                 let d = drawing.dimension(*id).ok_or_else(|| DocError::Unknown(format!("dimension {}", ids::encode(*id))))?;
                 let view = drawing.resolve_view(d.view)?;
-                Ok(lookup.resolve(d, &view, units, d.length_format.unwrap_or(drawing.length_format), number))
+                Ok(lookup.resolve(d, &view, units, d.length_format.unwrap_or(drawing.length_format), number, drawing.alternate_length.as_ref()))
             })
             .collect()
     }
@@ -1837,7 +1838,15 @@ impl<'a> Lookup<'a> {
         Lookup { doc, model, state: model.state(), named: BTreeMap::new(), curved: BTreeMap::new(), leads: BTreeMap::new() }
     }
 
-    fn resolve(&mut self, d: &Dimension, view: &ResolvedView, units: &str, format: LengthFormat, number: NumberFormat) -> Resolved {
+    fn resolve(
+        &mut self,
+        d: &Dimension,
+        view: &ResolvedView,
+        units: &str,
+        format: LengthFormat,
+        number: NumberFormat,
+        alternate: Option<&AlternateLength>,
+    ) -> Resolved {
         let (status, found) = match self.measure(d, view) {
             // A text that shows the measured number follows the model, as a plain dimension does:
             // only one that hides the number is typed over it.
@@ -1848,10 +1857,18 @@ impl<'a> Lookup<'a> {
         };
         let measured = found.as_ref().map(|f| f.measured);
         let label = found.as_ref().and_then(|f| f.label.or_else(|| label_of(&d.kind)));
-        let length = |m: Measured| profiled_label(LabelKind::Length, m.value, units, d.decimals, format, number);
+        // The drawing's second unit, in brackets after each length it reads (not an angle, and not
+        // beside a tolerance: [`alternate_length`](super::alternate_length)).
+        let second = |value: f64, kind: Option<LabelKind>| match alternate {
+            Some(alternate) if kind.is_some_and(|k| k != LabelKind::Angle) && d.tolerance.is_none() => alternate.bracketed(value, d.decimals),
+            _ => String::new(),
+        };
+        let length =
+            |m: Measured| profiled_label(LabelKind::Length, m.value, units, d.decimals, format, number) + &second(m.value, Some(LabelKind::Length));
         let number = measured.zip(label).map(|(m, kind)| profiled_label(kind, m.value, units, d.decimals, format, number));
+        let shown = measured.zip(number.as_ref()).map(|(m, n)| n.clone() + &second(m.value, label));
         let (members, points, reach, exact) = found.map_or_else(Default::default, |f| (f.members, f.points, f.reach, f.exact));
-        let (text, tolerance, warnings) = resolve_display(d, measured, label, number.as_deref(), units, format);
+        let (text, tolerance, warnings) = resolve_display(d, measured, label, shown.as_deref(), units, format);
         Resolved {
             status,
             text,

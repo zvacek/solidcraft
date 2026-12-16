@@ -506,8 +506,10 @@ fn page_content<'a>(
         }
         for item in &group.items {
             let colour = lines.map_or(BLACK, |lines| line_role(group.kind, item.into()).colour(BLACK, lines));
+            // A line in its own colour keeps it in one ink too: the page is white paper.
+            let colour = own_colour(item).unwrap_or(colour);
             match item {
-                GridItem::Stroke { width, path, dashes } => {
+                GridItem::Stroke { width, path, dashes, .. } => {
                     w.colour(colour, Paint::Stroke)?;
                     if w.width != Some(*width) {
                         w.number(*width)?;
@@ -640,6 +642,14 @@ struct Content {
 
 /// PDF's starting colour, and a mark's when its lines are one ink.
 const BLACK: [u8; 3] = [0, 0, 0];
+
+/// A stroke's own colour ([`solidcraft_geom::paper::Item::Stroke`]), if it has one.
+fn own_colour(item: &GridItem) -> Option<[u8; 3]> {
+    match item {
+        GridItem::Stroke { colour, .. } => *colour,
+        GridItem::Fill { .. } | GridItem::Text { .. } | GridItem::Picture { .. } => None,
+    }
+}
 
 /// Which of a PDF's two colours an operator sets.
 #[derive(Clone, Copy)]

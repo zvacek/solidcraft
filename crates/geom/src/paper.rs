@@ -245,12 +245,16 @@ pub enum DrawnFor {
 pub enum Item {
     /// A line `width_mm` wide along `path`, each piece starting where the one before ends. A
     /// closed stroke also ends where it starts. With a `pattern` it is dashed; without, solid.
+    /// With a `colour` (sRGB) it is drawn in that colour on white paper whatever its kind's, as a
+    /// flat pattern view's bend lines by their direction; without, in its kind's.
     Stroke {
         path: Vec<Seg2>,
         closed: bool,
         width_mm: f64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pattern: Option<Dashes>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        colour: Option<[u8; 3]>,
     },
     /// A region painted solid.
     Fill { region: Region2 },
@@ -519,7 +523,7 @@ impl Scene {
         require([x, y].into_iter().all(|side| side > 0.0 && side <= MAX_SIDE_MM), "each side of the sheet is above 0 and at most 5000 mm")?;
         for item in self.groups.iter().flat_map(|g| &g.items) {
             match item {
-                Item::Stroke { path, closed, width_mm, pattern } => {
+                Item::Stroke { path, closed, width_mm, pattern, .. } => {
                     require(*width_mm > 0.0 && *width_mm <= MAX_LINE_MM, "a line is above 0 and at most 10 mm wide")?;
                     check_path(path, *closed)?;
                     if let Some(dashes) = pattern {

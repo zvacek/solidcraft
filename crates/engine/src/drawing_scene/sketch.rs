@@ -72,7 +72,7 @@ pub(super) fn styled_group(solved: &SolvedSheetSketch, width_mm: f64, group_styl
             };
             super::marks::stroke(*line, group_style, iso)
         } else {
-            Item::Stroke { path, closed, width_mm, pattern: None }
+            Item::Stroke { path, closed, width_mm, pattern: None, colour: None }
         };
         // Validate each curve separately so range, degeneracy and continuity errors name its
         // local identity. Moving its checked items out avoids cloning its exact geometry.
@@ -99,7 +99,7 @@ pub fn through(group: &Group, frame: &ViewFrame, rotation: f64) -> std::result::
     let turned = Similarity2::new(map.scale(), map.angle() + rotation.to_radians(), map.apply(Vec2::ZERO))
         .ok_or_else(|| "a view's turn is a finite number of degrees".to_string())?;
     let item = |item: &Item| match item {
-        Item::Stroke { path, closed, width_mm, pattern } => {
+        Item::Stroke { path, closed, width_mm, pattern, colour } => {
             let path: Vec<_> = path.iter().map(|seg| seg.similar(&turned)).collect();
             // The one patterned sketch stroke is a centerline. Keep its long dash centered
             // on the projected length, without scaling the physical dash or gap lengths.
@@ -110,7 +110,7 @@ pub fn through(group: &Group, frame: &ViewFrame, rotation: f64) -> std::result::
                 }
                 _ => pattern.clone(),
             };
-            Ok(Item::Stroke { path, closed: *closed, width_mm: *width_mm, pattern })
+            Ok(Item::Stroke { path, closed: *closed, width_mm: *width_mm, pattern, colour: *colour })
         }
         Item::Fill { .. } | Item::Text(_) | Item::Picture(_) => Err("not supported yet: a fill, text or picture in a view's sketch".to_string()),
     };

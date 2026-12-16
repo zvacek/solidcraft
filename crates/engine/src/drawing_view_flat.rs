@@ -7,16 +7,17 @@
 
 use cad_values::{Seg2, Vec2};
 use serde_json::Value;
+use solidcraft_doc::drawing::view::{BEND_DOWN_RGB, BEND_UP_RGB};
 use solidcraft_doc::drawing::view::{FlatOf, QuarterTurn, turn_sin_cos};
 use solidcraft_geom::Aabb2;
 use solidcraft_geom::drawing_view::ViewFrame;
 use solidcraft_geom::paper::line::{LineGroup, LineKind};
 use solidcraft_geom::paper::text::Font;
-use solidcraft_geom::paper::{Group, Item, ObjectKind};
+use solidcraft_geom::paper::{Dashes, Group, Item, ObjectKind};
 use solidcraft_geom::prelude::*;
 use solidcraft_sketch::{PaperFonts, TextStyle};
 
-use super::lines::{chain_dashes_mm, chain_line, drawable};
+use super::lines::{centred, chain_dashes_mm, chain_line, drawable};
 use crate::params::bad;
 use crate::{Result, Session};
 
@@ -157,18 +158,19 @@ fn shape_segs(shape: &Value, turn: &Turn) -> Option<Vec<Seg2>> {
 }
 
 /// `flat` through `frame` as the paper scene group of the view `object`, in line `group`: each loop one
-/// closed visible stroke, then each bend line one narrow dashed stroke, a long dash at its middle.
-pub fn flat_group(flat: &Flat, frame: &ViewFrame, object: u64, group: LineGroup) -> Group {
+/// closed visible stroke, then each bend line one narrow dashed stroke, a long dash at its middle. With
+/// `colours`, each bend line is in its direction's own colour ([`bend_style`]).
+pub fn flat_group(flat: &Flat, frame: &ViewFrame, object: u64, group: LineGroup, colours: bool) -> Group {
     let width_mm = LineKind::Visible.width_mm(group);
     let loops = flat.loops.iter().filter_map(|segs| {
         let path: Vec<Seg2> = segs.iter().map(|seg| frame.seg_to_paper(seg)).filter_map(drawable).collect();
-        (!path.is_empty()).then_some(Item::Stroke { path, closed: true, width_mm, pattern: None })
+        (!path.is_empty()).then_some(Item::Stroke { path, closed: true, width_mm, pattern: None, colour: None })
     });
     let map = frame.paper_map();
     let bends = flat.bends.iter().filter_map(|&(a, b, up, _)| {
         let path = vec![drawable(Seg2::Line { a: map.apply(a), b: map.apply(b) })?];
-        let pattern = Some(chain_line(bend_dots(up), group, path.iter().map(Seg2::length).sum()));
-        Some(Item::Stroke { path, closed: false, width_mm: LineKind::Thin.width_mm(group), pattern })
+        let (pattern, colour) = bend_style(up, group, colours, path.iter().map(Seg2::length).sum());
+        Some(Item::Stroke { path, closed: false, width_mm: LineKind::Thin.width_mm(group), pattern, colour })
     });
     Group { object, kind: ObjectKind::View, items: loops.chain(bends).collect() }
 }
@@ -198,6 +200,62 @@ pub fn bend_note_items(flat: &Flat, frame: &ViewFrame, notes: &[(usize, String)]
     }
     (items, fonts)
 }
+
+/// How a bend line `length_mm` long bent `up` is drawn in line `group`: without `colours`, ISO 128's
+/// chain line (up) or double-chain line (down) in its kind's colour ([`bend_dashes_mm`]); with them,
+/// a shop's bend line legend: up solid in [`BEND_UP_RGB`], down dashed (ISO 128 type 02, a hidden
+/// line's dashes) in [`BEND_DOWN_RGB`].
+fn bend_style(up: bool, group: LineGroup, colours: bool, length_mm: f64) -> (Option<Dashes>, Option<[u8; 3]>) {
+    match (colours, up) {
+        (false, _) => (Some(chain_line(bend_dots(up), group, length_mm)), None),
+        (true, true) => (None, Some(BEND_UP_RGB)),
+        (true, false) => (LineKind::Hidden.dashes_mm(group).map(|d| centred(d.to_vec(), length_mm)), Some(BEND_DOWN_RGB)),
+    }
+}
+
+/// The words of a flat's bend line legend: its title, then the up and the down line's.
+pub const LEGEND_WORDS: [&str; 3] = ["BEND LINE LEGEND", "BEND UP", "BEND DOWN"];
+
+/// A flat's bend line legend through `frame` (with bend colours): under its outlines, from their left
+/// edge, two text heights below them, its title, then a sample of each bend line (up, then down),
+/// [`LEGEND_LINE_MM`] long, in line `group`, each with its words beside it, set in `lettering` at the
+/// drawing's text height. Upright on the sheet whatever the flat's turn. A word that can't be set is
+/// left out, its line kept. With them the fonts their text uses.
+pub fn bend_legend_items(flat: &Flat, frame: &ViewFrame, group: LineGroup, lettering: &PaperFonts) -> (Vec<Item>, Vec<Font>) {
+    use crate::drawing_dimension_paper::{TEXT_MM, Text, placed};
+    let map = frame.paper_map();
+    let corners = [flat.model.min, Vec2::new(flat.model.max.x, flat.model.min.y), flat.model.max, Vec2::new(flat.model.min.x, flat.model.max.y)];
+    let mut on_paper = Aabb2::EMPTY;
+    corners.iter().for_each(|&p| on_paper.add(map.apply(p)));
+    if on_paper.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let (mut items, mut fonts) = (Vec::new(), Vec::new());
+    let word = |items: &mut Vec<Item>, fonts: &mut Vec<Font>, text: &str, left: Vec2| {
+        let set = Text::set(Some(text), TEXT_MM, lettering, &TextStyle::default());
+        if set.runs.is_empty() {
+            return;
+        }
+        let centre = left + Vec2::new(set.half.x, 0.0);
+        items.extend(placed(set.runs, set.half, TEXT_MM, centre, Vec2::new(1.0, 0.0)));
+        fonts.extend(set.fonts);
+    };
+    let row_mm = 2.0 * TEXT_MM;
+    let left = on_paper.min.x;
+    let mut y = on_paper.min.y - 2.0 * TEXT_MM;
+    word(&mut items, &mut fonts, LEGEND_WORDS[0], Vec2::new(left, y));
+    for (up, text) in [(true, LEGEND_WORDS[1]), (false, LEGEND_WORDS[2])] {
+        y -= row_mm;
+        let path = vec![Seg2::Line { a: Vec2::new(left, y), b: Vec2::new(left + LEGEND_LINE_MM, y) }];
+        let (pattern, colour) = bend_style(up, group, true, LEGEND_LINE_MM);
+        items.push(Item::Stroke { path, closed: false, width_mm: LineKind::Thin.width_mm(group), pattern, colour });
+        word(&mut items, &mut fonts, text, Vec2::new(left + LEGEND_LINE_MM + TEXT_MM, y));
+    }
+    (items, fonts)
+}
+
+/// How long each sample line of a bend line legend is on paper.
+pub const LEGEND_LINE_MM: f64 = 15.0;
 
 /// A bend line's dashes in line `group`: bent up, ISO 128's chain line (type 04: long dash, dot);
 /// bent down, its double-chain line (type 05: long dash, two dots) (`chain_dashes_mm`).
